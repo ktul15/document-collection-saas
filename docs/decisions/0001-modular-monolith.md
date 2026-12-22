@@ -1,6 +1,7 @@
 # ADR 0001: Modular monolith and npm workspaces
 
-**Status:** Accepted design; implementation pending.  
+**Status:** Accepted design; web/API workspace scaffold introduced in issue #2. Infrastructure, worker, and domain implementation remain pending.
+
 **Source:** Specification sections 1 and 9; issue #1.
 
 ## Context
@@ -19,4 +20,4 @@ One codebase and database simplify transactions and testing. Separate worker sta
 
 ## Validation and ownership
 
-Issue #2 scaffolds the workspace, #3 supplies local infrastructure, and #4 supplies API/worker entry points. Build/startup checks will verify these decisions after implementation; none has run for this ADR.
+Issue #2 scaffolds the workspace, #3 supplies local infrastructure, and #4 supplies API/worker entry points. Record actual build/startup check results in each implementation PR; the architecture-only issue #1 ran no runtime checks.

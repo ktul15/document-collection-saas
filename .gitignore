@@ -7,3 +7,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+*.tsbuildinfo
+# Local infrastructure data; Compose configuration arrives in issue #3.
+/infra/data/
+/.local/

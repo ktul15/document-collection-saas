@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 documentation drafted for review. No application code, migrations, local services, or automated test suite exists yet. Checked items below indicate documented decisions only, not implemented runtime behavior. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold is in progress: web/API source and initial API smoke tests are present; validation results will be recorded in its PR. No migrations, local services, authentication, or business workflows exist yet. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
 
 ## Architecture baseline — issue #1
 
@@ -9,13 +9,13 @@
 - [x] Separate M1 registration groundwork from M2 session-established onboarding.
 - [x] Preserve the complete target model in specification section 10 while staging schema implementation.
 - [x] Reconcile historical MongoDB guidance: [issue #11](https://github.com/ktul15/document-collection-saas/issues/11) corrected AGENTS.md to PostgreSQL on dev. Issue #1 makes no AGENTS.md changes.
-- [ ] Complete senior review/user selection, commit, merge into dev, and record issue #1 completion evidence.
+- [x] Complete senior review/user selection, commit, merge into dev, and record issue #1 completion evidence (PR #13; commit 9a4deaf).
 
 ## M1 — 18-hour planning target
 
 | Complete | Issue | Delivery evidence required |
 |---|---|---|
-| [ ] | [#1 Architecture baseline](https://github.com/ktul15/document-collection-saas/issues/1) | Reviewed architecture/ADRs/checklist, valid links, explicit deferred scope, merged PR. |
+| [x] | [#1 Architecture baseline](https://github.com/ktul15/document-collection-saas/issues/1) | Reviewed architecture/ADRs/checklist, valid links, explicit deferred scope, merged PR. |
 | [ ] | [#2 TypeScript workspace](https://github.com/ktul15/document-collection-saas/issues/2) | Clean lockfile install; strict types, lint, and web/API builds pass. |
 | [ ] | [#3 Local services](https://github.com/ktul15/document-collection-saas/issues/3) | Compose validates; PostgreSQL, private MinIO bucket, Mailpit, and persistence verified. |
 | [ ] | [#4 API/worker foundation](https://github.com/ktul15/document-collection-saas/issues/4) | Configuration/error/health checks; independent startup and graceful shutdown. No background processing claim. |
@@ -42,4 +42,4 @@ All items below remain unimplemented. These are milestone-level checks, not new 
 
 - Design cross-check: specification sections 1, 4, 9, 10, and 17, plus session/security and business-invariant requirements.
 - Planned local checks: `git diff --check`, documentation link/anchor validation, and checklist/issue mapping verification. Record actual results in the PR and issue closure comment.
-- No application tests or runtime checks apply yet; no performance, authorization, transaction, storage, or session behavior has been validated.
+- Issue #1 was documentation only: no runtime checks applied to that issue. Issue #2 introduces API scaffold smoke tests; no performance, authorization, transaction, storage, or session behavior has been validated.

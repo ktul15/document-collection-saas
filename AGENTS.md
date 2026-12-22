@@ -2,12 +2,13 @@
 
 ## Project Structure & Module Organization
 
-This repository is in the planning stage. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` and `docs/planning/m1/` describe the implementation plan and GitHub tracking. Application directories and runnable tooling do not yet exist.
+This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. Authentication, persistence, business workflows, and worker processing remain unimplemented.
 
-Follow the specification’s proposed TypeScript workspace layout when scaffolding:
+Use the npm workspace layout below; feature modules, infrastructure, and shared packages are introduced as needed:
 
-- `apps/web/src/`: React/Vite frontend, organized into `app/`, `features/`, `components/`, and `api/`.
-- `apps/api/src/`: Express API and worker, with domain `modules/`, `middleware/`, `infrastructure/`, `worker/`, and `config/`.
+- `apps/web/src/`: React/Vite entry point and placeholder page; future UI uses `app/`, `features/`, `components/`, and `api/`.
+- `apps/api/src/`: importable Express app factory and separate server entry point. Domain `modules/`, `middleware/`, `infrastructure/`, `worker/`, and `config/` are planned.
+- `apps/api/tests/`: Vitest/Supertest scaffold smoke tests.
 - `packages/shared/`: shared DTOs and validation schemas where useful.
 - `docs/`: architecture, data model, API documentation, and decisions.
 - `infra/`: infrastructure configuration. Keep sample documents synthetic and clearly marked as demo data.
@@ -16,23 +17,25 @@ Use a modular monolith with separate API and worker processes.
 
 ## Build, Test, and Development Commands
 
-No runnable scripts are currently configured. When scaffolding, document exact setup commands in `README.md` and expose workspace scripts such as:
+Use Node 24.21.0 and npm 11.19.0 as documented in `README.md`. Run from the repository root:
 
-- `npm run dev`: start local application development.
+- `npm ci`: install both workspaces from the root lockfile.
+- `npm run dev`: start web and API together; frontend reloads, while API edits require restarting.
 - `npm run build`: build frontend and backend for production.
 - `npm run lint` and `npm run typecheck`: check style and types.
-- `npm test`: run automated unit and integration tests.
-- `npm run test:e2e`: run browser acceptance tests.
+- `npm test`: run the two API scaffold smoke tests; database integration and frontend/browser tests do not exist yet.
+- `npm run format` / `npm run format:check`: format or check source/configuration and README with Prettier.
+- Planned: `npm run test:e2e` for browser acceptance tests; this script is not configured yet.
 
-These are proposed script names, not existing commands. Commit a dependency lockfile and configure Docker Compose for PostgreSQL, MinIO, and Mailpit.
+Commit dependency changes with the root lockfile. Docker Compose for PostgreSQL, MinIO, and Mailpit belongs to issue #3; no external services are needed for the current scaffold.
 
 ## Coding Style & Naming Conventions
 
-Use strict TypeScript, feature-based modules, thin routes, and explicit service/data-access boundaries. Adopt two-space indentation, PascalCase React components, and camelCase functions and variables. Configure formatting and linting during scaffolding; no formatter or linter is installed yet.
+Use strict TypeScript, feature-based modules, thin routes, and explicit service/data-access boundaries. Adopt two-space indentation, PascalCase React components, and camelCase functions and variables. ESLint checks TypeScript with type information and separate browser/Node globals. Prettier formats source/configuration and README; specification, contributor, and planning documents are excluded as documented in `.prettierignore`.
 
 ## Testing Guidelines
 
-Use the specified Vitest, Supertest, and Playwright stack. Prefer `*.test.ts` for unit/integration tests and `*.spec.ts` for browser tests. Cover tenant isolation, authorization, immutable submission versions, state transitions, idempotency, and worker concurrency. Integration tests need a dedicated real PostgreSQL test database with committed migrations applied. No numeric coverage threshold is specified; satisfy the specification’s acceptance checks and report actual results.
+Vitest and Supertest currently cover the API scaffold. Playwright and the dedicated database integration setup are planned for issue #8. Prefer `*.test.ts` for unit/integration tests and `*.spec.ts` for browser tests. Cover tenant isolation, authorization, immutable submission versions, state transitions, idempotency, and worker concurrency. Integration tests need a dedicated real PostgreSQL test database with committed migrations applied. No numeric coverage threshold is specified; satisfy the specification’s acceptance checks and report actual results.
 
 ## Commit and Pull Request Guidelines
 
