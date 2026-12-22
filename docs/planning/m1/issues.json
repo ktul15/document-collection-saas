@@ -9,7 +9,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/1"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/1",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1j3I"
   },
   {
     "key": "workspace",
@@ -23,7 +24,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/2"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/2",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1kH8"
   },
   {
     "key": "infrastructure",
@@ -37,7 +39,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/3"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/3",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1kSY"
   },
   {
     "key": "api-foundation",
@@ -52,7 +55,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/4"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/4",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1kaU"
   },
   {
     "key": "database",
@@ -68,7 +72,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/5"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/5",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1klg"
   },
   {
     "key": "owner-registration",
@@ -83,7 +88,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/6"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/6",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1ktk"
   },
   {
     "key": "web-shell",
@@ -99,7 +105,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/7"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/7",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1k3w"
   },
   {
     "key": "test-foundation",
@@ -115,7 +122,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/8"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/8",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1k-I"
   },
   {
     "key": "ci",
@@ -129,7 +137,8 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/9"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/9",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1lEM"
   },
   {
     "key": "handoff",
@@ -149,6 +158,7 @@
       "milestone:m1"
     ],
     "status": "Todo",
-    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/10"
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/10",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1lKw"
   }
 ]

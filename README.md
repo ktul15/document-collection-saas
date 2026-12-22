@@ -13,6 +13,7 @@ React/Vite, strict TypeScript, Express, PostgreSQL/Prisma, private S3-compatible
 - [Product and engineering specification](document-collection-saas-spec.md)
 - [M1 implementation plan](docs/planning/m1/implementation-plan.md)
 - [M1 issue manifest](docs/planning/m1/issues.json)
+- [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) (project owner access required)
 - [GitHub issues](https://github.com/ktul15/document-collection-saas/issues)
 - [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1)
 
