@@ -1,0 +1,154 @@
+[
+  {
+    "key": "architecture",
+    "title": "M1.01: Record M1 architecture and implementation boundaries",
+    "estimateHours": 1,
+    "dependsOn": [],
+    "bodyFile": "docs/planning/m1/issues/01-architecture.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/1"
+  },
+  {
+    "key": "workspace",
+    "title": "M1.02: Scaffold the strict TypeScript workspace and quality scripts",
+    "estimateHours": 2,
+    "dependsOn": [
+      "architecture"
+    ],
+    "bodyFile": "docs/planning/m1/issues/02-workspace.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/2"
+  },
+  {
+    "key": "infrastructure",
+    "title": "M1.03: Add reproducible local PostgreSQL, MinIO, and Mailpit services",
+    "estimateHours": 1.5,
+    "dependsOn": [
+      "workspace"
+    ],
+    "bodyFile": "docs/planning/m1/issues/03-infrastructure.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/3"
+  },
+  {
+    "key": "api-foundation",
+    "title": "M1.04: Implement validated configuration and API/worker entry points",
+    "estimateHours": 1.5,
+    "dependsOn": [
+      "workspace",
+      "infrastructure"
+    ],
+    "bodyFile": "docs/planning/m1/issues/04-api-foundation.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/4"
+  },
+  {
+    "key": "database",
+    "title": "M1.05: Create identity and tenancy schema with reviewed PostgreSQL migrations",
+    "estimateHours": 2.5,
+    "dependsOn": [
+      "architecture",
+      "workspace",
+      "infrastructure"
+    ],
+    "bodyFile": "docs/planning/m1/issues/05-database.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/5"
+  },
+  {
+    "key": "owner-registration",
+    "title": "M1.06: Implement transactional owner registration and password hashing",
+    "estimateHours": 2,
+    "dependsOn": [
+      "api-foundation",
+      "database"
+    ],
+    "bodyFile": "docs/planning/m1/issues/06-owner-registration.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/6"
+  },
+  {
+    "key": "web-shell",
+    "title": "M1.07: Build the responsive UI shell and registration form",
+    "estimateHours": 2,
+    "dependsOn": [
+      "workspace",
+      "api-foundation",
+      "owner-registration"
+    ],
+    "bodyFile": "docs/planning/m1/issues/07-web-shell.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/7"
+  },
+  {
+    "key": "test-foundation",
+    "title": "M1.08: Establish isolated unit and PostgreSQL integration testing",
+    "estimateHours": 2,
+    "dependsOn": [
+      "database",
+      "owner-registration",
+      "web-shell"
+    ],
+    "bodyFile": "docs/planning/m1/issues/08-test-foundation.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/8"
+  },
+  {
+    "key": "ci",
+    "title": "M1.09: Add baseline CI for installs, checks, migrations, tests, and builds",
+    "estimateHours": 1.5,
+    "dependsOn": [
+      "test-foundation"
+    ],
+    "bodyFile": "docs/planning/m1/issues/09-ci.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/9"
+  },
+  {
+    "key": "handoff",
+    "title": "M1.10: Document clean setup and verify the M1 exit checklist",
+    "estimateHours": 2,
+    "dependsOn": [
+      "infrastructure",
+      "api-foundation",
+      "database",
+      "owner-registration",
+      "web-shell",
+      "test-foundation",
+      "ci"
+    ],
+    "bodyFile": "docs/planning/m1/issues/10-handoff.md",
+    "labels": [
+      "milestone:m1"
+    ],
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/10"
+  }
+]

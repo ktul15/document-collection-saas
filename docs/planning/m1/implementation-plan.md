@@ -1,0 +1,59 @@
+# M1 Implementation Plan
+
+## Objective and exit condition
+
+Deliver the specification’s first 18-hour milestone: runnable workspace, local services, initial schema/indexes, API routes, UI shell, authentication groundwork, and architecture documentation. The application builds and meaningful tests run against PostgreSQL. This is a plan; implementation has not started.
+
+## Scope decisions
+
+- Use React/Vite, Express, strict TypeScript, npm workspaces, PostgreSQL/Prisma, MinIO, and Mailpit. Pin compatible versions during implementation.
+- M1 delivers atomic owner registration and password hashing. Full login/logout/sessions, current-user endpoint, invitations, authorization flows, client management, and tenant-isolation acceptance scenarios are M2. FR-01 remains incomplete until session establishment is delivered.
+- M1 schema includes users, organizations, memberships, and sessions. Add business tables with their milestones; document the full intended relational model now.
+- Preserve the existing AGENTS.md under the earlier instruction; it contains stale MongoDB guidance. The revised product specification defines PostgreSQL as the current database baseline.
+- No external app deployment, real client records, production credentials, or business-workflow mocks are needed.
+
+## Task breakdown
+
+| Task | Deliverable / issue draft | Estimate | Depends on |
+|---|---|---:|---|
+| M1.01 | [Record M1 architecture and implementation boundaries](issues/01-architecture.md) | 1 h | None |
+| M1.02 | [Scaffold the strict TypeScript workspace and quality scripts](issues/02-workspace.md) | 2 h | architecture |
+| M1.03 | [Add reproducible local PostgreSQL, MinIO, and Mailpit services](issues/03-infrastructure.md) | 1.5 h | workspace |
+| M1.04 | [Implement validated configuration and API/worker entry points](issues/04-api-foundation.md) | 1.5 h | workspace, infrastructure |
+| M1.05 | [Create identity and tenancy schema with reviewed PostgreSQL migrations](issues/05-database.md) | 2.5 h | architecture, workspace, infrastructure |
+| M1.06 | [Implement transactional owner registration and password hashing](issues/06-owner-registration.md) | 2 h | api-foundation, database |
+| M1.07 | [Build the responsive UI shell and registration form](issues/07-web-shell.md) | 2 h | workspace, api-foundation, owner-registration |
+| M1.08 | [Establish isolated unit and PostgreSQL integration testing](issues/08-test-foundation.md) | 2 h | database, owner-registration, web-shell |
+| M1.09 | [Add baseline CI for installs, checks, migrations, tests, and builds](issues/09-ci.md) | 1.5 h | test-foundation |
+| M1.10 | [Document clean setup and verify the M1 exit checklist](issues/10-handoff.md) | 2 h | infrastructure, api-foundation, database, owner-registration, web-shell, test-foundation, ci |
+
+**Total: 18 hours.** Estimates are planning targets; report scope pressure instead of silently dropping acceptance criteria. Every task has an issue draft containing affected files, scope, acceptance criteria, dependencies, and verification.
+
+## Execution order
+
+Start with architecture, then workspace and local infrastructure. Establish the API/configuration and relational schema before registration. Connect the UI to the real endpoint, consolidate tests, add CI, then verify the documented clean setup. Dependencies must be completed before dependent tasks start. Tests described in feature issues are part of those changes; the testing task adds shared isolation and orchestration rather than postponing correctness.
+
+## GitHub setup
+
+- Requested repository: public `document-collection-saas`, under the verified authenticated account `ktul15`.
+- Project: `Document Collection SaaS`; link it to the repository.
+- Repository milestone: `M1 — Foundation and authentication groundwork`, with no invented due date.
+- One GitHub issue per task above; apply `milestone:m1`, attach the repository milestone, add to the project, and resolve dependency keys into issue links.
+- Kanban view: **Todo → In Progress → In Review → Done**, grouped by Status and filtered to M1 when needed. Add estimate/order fields if supported; keep the issue body as the authoritative estimate.
+- Start every issue in Todo. Move to In Progress when work begins, In Review when a PR and validation evidence exist, and Done only after merge and acceptance criteria pass. Closing a planning issue must not imply implementation is complete.
+- Prefer one focused PR per task; link the issue and include checks performed. Avoid automatic assignment, deadlines, or branch protection changes without a separate requirement.
+
+## Exit checklist
+
+- [ ] Fresh lockfile install and service startup documented and verified.
+- [ ] PostgreSQL migrations and integrity tests pass.
+- [ ] API and worker start; readiness detects database failures.
+- [ ] Real owner registration is atomic, hashes passwords, and returns safe fields.
+- [ ] Responsive registration UI handles loading, validation, and server errors.
+- [ ] Lint, typecheck, tests, production builds, and registration smoke results recorded.
+- [ ] CI is green; README, architecture, data model, API notes, and implementation checklist match actual behavior.
+- [ ] M2 dependencies and incomplete requirements explicitly listed.
+
+## Publication status
+
+Created the public [repository](https://github.com/ktul15/document-collection-saas), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), and [issues #1–#10](https://github.com/ktul15/document-collection-saas/issues?q=is%3Aissue+milestone%3A%22M1+%E2%80%94+Foundation+and+authentication+groundwork%22). `issues.json` contains verified issue URLs; issue bodies link their dependencies. Project and kanban setup are awaiting GitHub Projects authorization. Implementation has not started.
