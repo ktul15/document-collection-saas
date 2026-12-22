@@ -27,7 +27,7 @@ Use Node 24.21.0 and npm 11.19.0 as documented in `README.md`. Run from the repo
 - `npm run format` / `npm run format:check`: format or check source/configuration and README with Prettier.
 - Planned: `npm run test:e2e` for browser acceptance tests; this script is not configured yet.
 
-Commit dependency changes with the root lockfile. Docker Compose for PostgreSQL, MinIO, and Mailpit belongs to issue #3; no external services are needed for the current scaffold.
+Commit dependency changes with the root lockfile. Issue #3 introduces native/local PostgreSQL setup; Docker/Compose is deferred. Local SMTP sink/durable delivery setup belongs to M2 and private storage setup to M4. No external services are needed for the current scaffold.
 
 ## Coding Style & Naming Conventions
 

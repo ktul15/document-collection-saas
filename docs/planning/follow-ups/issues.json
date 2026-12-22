@@ -1,0 +1,26 @@
+[
+  {
+    "key": "email",
+    "milestone": "M2",
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/16",
+    "bodyFile": "docs/planning/follow-ups/m2-email-delivery.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT4rXQ",
+    "prerequisiteIssues": [
+      3,
+      5
+    ]
+  },
+  {
+    "key": "storage",
+    "milestone": "M4",
+    "status": "Todo",
+    "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/17",
+    "bodyFile": "docs/planning/follow-ups/m4-private-storage.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT4rmY",
+    "prerequisiteIssues": [
+      3,
+      5
+    ]
+  }
+]

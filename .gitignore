@@ -8,6 +8,6 @@ coverage/
 playwright-report/
 test-results/
 *.tsbuildinfo
-# Local infrastructure data; Compose configuration arrives in issue #3.
+# Local infrastructure data; service setup is staged by milestone.
 /infra/data/
 /.local/

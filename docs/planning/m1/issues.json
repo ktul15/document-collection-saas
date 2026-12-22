@@ -23,13 +23,13 @@
     "labels": [
       "milestone:m1"
     ],
-    "status": "In Progress",
+    "status": "Done",
     "issueUrl": "https://github.com/ktul15/document-collection-saas/issues/2",
     "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT1kH8"
   },
   {
     "key": "infrastructure",
-    "title": "M1.03: Add reproducible local PostgreSQL, MinIO, and Mailpit services",
+    "title": "M1.03: Set up local PostgreSQL and development configuration",
     "estimateHours": 1.5,
     "dependsOn": [
       "workspace"

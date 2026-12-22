@@ -19,9 +19,9 @@ apps/api/src/config/; apps/api/src/app.ts; apps/api/src/server.ts; apps/api/src/
 
 ## Scope
 
-- Validate required configuration at startup; provide database, origin, cookie/session, storage, SMTP, and worker settings.
+- Validate M1 database, origin, applicable cookie/session, and worker settings at startup. SMTP/storage settings are introduced and required with their enabled M2/M4 workflows; do not require or connect to unimplemented services in M1, and fail clearly if an enabled feature has invalid configuration.
 - Add /api/v1 routing, a consistent error envelope, request IDs, sanitized logging, and basic security middleware.
-- Provide liveness/readiness endpoints and graceful database/process shutdown.
+- Provide liveness/readiness endpoints and graceful database/process shutdown against the native/local PostgreSQL instance from #3; Docker is not required.
 - Add a separate worker entry point with clean startup/shutdown; recurring processing belongs to M5.
 
 ## Acceptance criteria

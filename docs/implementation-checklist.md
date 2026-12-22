@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold is in progress: web/API source and initial API smoke tests are present; validation results will be recorded in its PR. No migrations, local services, authentication, or business workflows exist yet. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 is revised to native/local PostgreSQL; setup remains unimplemented. No migrations, local services, authentication, or business workflows exist yet. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
 
 ## Architecture baseline — issue #1
 
@@ -16,8 +16,8 @@
 | Complete | Issue | Delivery evidence required |
 |---|---|---|
 | [x] | [#1 Architecture baseline](https://github.com/ktul15/document-collection-saas/issues/1) | Reviewed architecture/ADRs/checklist, valid links, explicit deferred scope, merged PR. |
-| [ ] | [#2 TypeScript workspace](https://github.com/ktul15/document-collection-saas/issues/2) | Clean lockfile install; strict types, lint, and web/API builds pass. |
-| [ ] | [#3 Local services](https://github.com/ktul15/document-collection-saas/issues/3) | Compose validates; PostgreSQL, private MinIO bucket, Mailpit, and persistence verified. |
+| [x] | [#2 TypeScript workspace](https://github.com/ktul15/document-collection-saas/issues/2) | Clean lockfile install; strict types, lint, and web/API builds pass. |
+| [ ] | [#3 Local PostgreSQL](https://github.com/ktul15/document-collection-saas/issues/3) | Docker-free setup, authenticated SQL, restart persistence, safe environment configuration and guarded reset verified. |
 | [ ] | [#4 API/worker foundation](https://github.com/ktul15/document-collection-saas/issues/4) | Configuration/error/health checks; independent startup and graceful shutdown. No background processing claim. |
 | [ ] | [#5 Identity schema](https://github.com/ktul15/document-collection-saas/issues/5) | Fresh/repeat migration application; integrity and rollback tests against real PostgreSQL. |
 | [ ] | [#6 Owner registration](https://github.com/ktul15/document-collection-saas/issues/6) | Atomic user/organization/owner membership, password hashing, safe responses, validation and rollback tests. No session issued yet. |
@@ -30,13 +30,20 @@ M1 closes only when the application starts/builds and meaningful tests run. Docu
 
 ## Deferred milestones
 
-All items below remain unimplemented. These are milestone-level checks, not new GitHub issues or completed acceptance claims.
+All items below remain unimplemented. These are milestone-level checks, not completed acceptance claims. Linked service follow-up issues preserve the setup requirements deferred from M1.
 
-- [ ] **M2 — Identity and client access:** Full session lifecycle, current-user workspaces, membership/role policies, invitations, client management, session establishment after registration, conditional password reset, security-action audits, synthetic seeds, and tenant/client isolation tests. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and Mailpit integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
+- [ ] **M2 — Identity and client access:** Full session lifecycle, current-user workspaces, membership/role policies, invitations, client management, session establishment after registration, conditional password reset, security-action audits, synthetic seeds, and tenant/client isolation tests. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and local SMTP sink integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
 - [ ] **M3 — Requests:** Template editor, immutable request item snapshots, manual requests and idempotency, state transitions, activity/audit views, lists/details, and basic dashboard; add asynchronous new-request notifications to the M2 delivery foundation. Introduce required schema with each feature.
-- [ ] **M4 — Manual lifecycle:** Client portal, bounded validated private uploads/downloads, immutable versions, rejection/replacement, approval/completion, cancellation, storage/DB failure reconciliation, negative authorization and concurrent transition tests; extend asynchronous delivery with rejection notifications. Demonstrate the complete manual lifecycle before proceeding.
+- [ ] **M4 — Manual lifecycle:** Private development storage setup/verification, client portal, bounded validated private uploads/downloads, immutable versions, rejection/replacement, approval/completion, cancellation, storage/DB failure reconciliation, negative authorization and concurrent transition tests; extend asynchronous delivery with rejection notifications. Demonstrate the complete manual lifecycle before proceeding.
 - [ ] **M5 — Automation:** Monthly rules with durable cursors and duplicate prevention, extend the M2 durable delivery foundation for reminders, reminder eligibility, bounded retries and recovery, expiry/orphan maintenance execution, and operational visibility. Preserve at-least-once email limitations.
 - [ ] **M6 — Acceptance and handoff:** Close missing essentials; accessibility/responsive and security regressions; full lifecycle E2E and synthetic load results; CI/deployment configuration; README, API/data-model/decision documentation and portfolio evidence. Any live deployment requires separately authorized access; report unvalidated provider behavior.
+
+## Deferred service follow-ups
+
+- [ ] [#16 — M2 local SMTP sink and durable delivery](https://github.com/ktul15/document-collection-saas/issues/16): required before invitation/configured reset acceptance; preserve synthetic send/capture and worker failure/recovery checks.
+- [ ] [#17 — M4 private development storage](https://github.com/ktul15/document-collection-saas/issues/17): required before upload/download acceptance; preserve authenticated/anonymous access, idempotent initialization, restart persistence, and guarded reset checks.
+
+Docker/Compose remains deferred per [ADR 0005](decisions/0005-defer-docker.md); this is a setup sequencing change, not removal of security or persistence requirements. Native services and credentials have not been configured by the planning change.
 
 ## Validation record for issue #1
 
