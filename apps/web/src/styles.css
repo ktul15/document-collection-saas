@@ -1,0 +1,36 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1b2936;
+  background: #f4f7fa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  padding: 2rem 1rem;
+}
+
+main {
+  max-width: 42rem;
+  margin: 4rem auto;
+  padding: clamp(1.25rem, 5vw, 3rem);
+  border: 1px solid #d6dfe7;
+  border-radius: 1rem;
+  background: white;
+}
+
+h1 {
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  line-height: 1.15;
+}
+
+p {
+  line-height: 1.6;
+}
+
+.status {
+  color: #385366;
+  font-weight: 600;
+}

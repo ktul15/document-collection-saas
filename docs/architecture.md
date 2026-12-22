@@ -1,8 +1,8 @@
 # Architecture baseline
 
-**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Application code, migrations, local services, and automated tests are not implemented. The following describes intended behavior, not verified runtime capabilities.
+**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Issue #2 introduces web/API scaffolding and initial API smoke tests. Migrations, local services, authentication, and business workflows remain unimplemented. Except for that scaffold, the following describes intended behavior, not verified runtime capabilities.
 
-The [product specification](../document-collection-saas-spec.md), especially sections 1, 4, 9, 10, and 17, defines the requirements. The [implementation checklist](implementation-checklist.md) tracks delivery. Dependency versions will be selected and pinned during scaffolding; this document makes no version compatibility claims.
+The [product specification](../document-collection-saas-spec.md), especially sections 1, 4, 9, 10, and 17, defines the requirements. The [implementation checklist](implementation-checklist.md) tracks delivery. The root lockfile and manifests pin the scaffold toolchain/dependencies; see README for setup and the validated versions. This architecture document makes no broader compatibility claims.
 
 ## Runtime boundaries
 
@@ -41,7 +41,7 @@ packages/shared/       DTOs/validation only when actually shared
 infra/                 local infrastructure support
 ```
 
-These application paths do not exist yet. Keep routes thin: validated transport input → authorization → domain/service function → explicit data access. Organize backend modules around auth, organizations, clients, templates, requests, submissions, recurrence, notifications, and audit as they are introduced. Worker entry points call the same applicable domain rules. Avoid unused shared packages, generic repositories, microservices, and event buses. See [ADR 0001](decisions/0001-modular-monolith.md).
+Web/API scaffold source now exists; feature directories, Prisma files, shared packages, and infrastructure configuration will arrive as needed in later issues. Keep routes thin: validated transport input → authorization → domain/service function → explicit data access. Organize backend modules around auth, organizations, clients, templates, requests, submissions, recurrence, notifications, and audit as they are introduced. Worker entry points call the same applicable domain rules. Avoid unused shared packages, generic repositories, microservices, and event buses. See [ADR 0001](decisions/0001-modular-monolith.md).
 
 ## Identity and tenant authorization
 
@@ -73,4 +73,4 @@ M1 creates the workspace, local infrastructure, initial identity schema, API/wor
 
 M2 delivers session lifecycle, current-user workspaces, roles, invitations, client management, and tenant-isolation tests. Invitation and configured password-reset flows also introduce a minimal durable notification queue and SMTP worker delivery: enqueue with the relevant database change, claim with leases/tokens, send outside the transaction, retry transient failures with bounded backoff, and recover expired claims. Validate token expiry/revocation and recipient eligibility before sending; never log token-bearing content. Use Mailpit locally. Later features extend this foundation with their required event types; M5 adds recurring scans, reminder scheduling/eligibility, and operational visibility. Email remains asynchronous and best-effort at-least-once from M2 onward. M3–M6 deliver request workflows, private uploads/review, recurring work, and final acceptance/hardening as detailed in the checklist. Authentication protects business routes before those routes are exposed; placeholders must not imply usable protected functionality.
 
-This issue validates design consistency and local documentation links. Later tasks run Vitest unit tests, Supertest integration tests against an isolated migrated PostgreSQL database, and Playwright browser tests. The M1 exit gate requires a runnable build and meaningful tests; documenting these plans does not satisfy that gate. Use synthetic organizations/documents only and report unavailable checks honestly.
+Issue #1 validated design consistency and local documentation links; issue #2 adds build, type, lint, formatting, and basic API smoke validation. Later tasks run Vitest unit tests, Supertest integration tests against an isolated migrated PostgreSQL database, and Playwright browser tests. The M1 exit gate requires a runnable build and meaningful tests; documenting these plans does not satisfy that gate. Use synthetic organizations/documents only and report unavailable checks honestly.

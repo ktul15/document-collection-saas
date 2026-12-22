@@ -2,7 +2,7 @@
 
 ## Objective and exit condition
 
-Deliver the specification’s first 18-hour milestone: runnable workspace, local services, initial schema/indexes, API routes, UI shell, authentication groundwork, and architecture documentation. The application builds and meaningful tests run against PostgreSQL. This is a plan; implementation has not started.
+Deliver the specification’s first 18-hour milestone: runnable workspace, local services, initial schema/indexes, API routes, UI shell, authentication groundwork, and architecture documentation. The application builds and meaningful tests run against PostgreSQL. Architecture documentation is complete; issue #2 implements the initial workspace. Remaining tasks retain their own acceptance gates.
 
 ## Scope decisions
 
@@ -56,4 +56,4 @@ Start with architecture, then workspace and local infrastructure. Establish the 
 
 ## Publication status
 
-Created the public [repository](https://github.com/ktul15/document-collection-saas), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), and [issues #1–#10](https://github.com/ktul15/document-collection-saas/issues?q=is%3Aissue+milestone%3A%22M1+%E2%80%94+Foundation+and+authentication+groundwork%22). `issues.json` contains verified issue URLs; issue bodies link their dependencies. The linked [GitHub Project](https://github.com/users/ktul15/projects/17) provides an [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) grouped by Status: Todo → In Progress → In Review → Done. All 10 issues were initially added to Todo with their estimates recorded; consult the board for current status. The repository is public; the project retains its default private visibility. Issue #1 architecture documentation is in progress; application implementation has not started.
+Created the public [repository](https://github.com/ktul15/document-collection-saas), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), and [issues #1–#10](https://github.com/ktul15/document-collection-saas/issues?q=is%3Aissue+milestone%3A%22M1+%E2%80%94+Foundation+and+authentication+groundwork%22). `issues.json` contains verified issue URLs; issue bodies link their dependencies. The linked [GitHub Project](https://github.com/users/ktul15/projects/17) provides an [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) grouped by Status: Todo → In Progress → In Review → Done. All 10 issues were initially added to Todo with their estimates recorded; consult the board for current status. The repository is public; the project retains its default private visibility. Issue #1 architecture documentation is complete; issue #2 workspace scaffolding is in progress. Consult GitHub for current delivery state.
