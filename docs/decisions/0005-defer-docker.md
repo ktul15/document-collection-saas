@@ -1,6 +1,6 @@
 # ADR 0005: Defer Docker and stage development services
 
-**Status:** Accepted user decision; service implementation pending.
+**Status:** Accepted user decision. Issue #3 implements isolated native/local PostgreSQL; M2/M4 services remain pending.
 
 **Source:** User-requested scope change tracked in [issue #15](https://github.com/ktul15/document-collection-saas/issues/15). Supersedes only the local Compose portion of [ADR 0001](0001-modular-monolith.md); runtime boundaries and PostgreSQL/Prisma remain unchanged.
 
@@ -31,3 +31,7 @@ The M1 task count, dependency keys, and 18-hour planning target stay unchanged; 
 ## Validation
 
 This decision is documentation only. Check local links, JSON/task consistency, scope references, and whitespace; synchronize the revised GitHub issue bodies. No PostgreSQL installation, database setup, SMTP/storage readiness, Docker check, or application behavior is claimed by this change. Historical issue #2 validation remains intact with a supersession note.
+
+## Issue #3 implementation evidence
+
+The project uses PostgreSQL 18 binaries with an isolated cluster under ignored `.local/postgres/`, bound to `127.0.0.1:55432`. See the [setup guide](../development/local-postgresql.md) and [validation record](../planning/m1/validation-issue-3.md). Application DB integration and remaining service setups are still deferred to their feature issues.

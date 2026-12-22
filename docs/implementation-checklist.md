@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 is revised to native/local PostgreSQL; setup remains unimplemented. No migrations, local services, authentication, or business workflows exist yet. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 local PostgreSQL setup is implemented and under review, with actual authenticated SQL/restart checks recorded. No migrations, application DB integration, authentication, or business workflows exist yet. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
 
 ## Architecture baseline — issue #1
 
@@ -27,6 +27,8 @@
 | [ ] | [#10 Clean setup/handoff](https://github.com/ktul15/document-collection-saas/issues/10) | Reproduce README setup, startup, tests, and builds; record limitations and M2 handoff. |
 
 M1 closes only when the application starts/builds and meaningful tests run. Documentation completion alone does not satisfy M1. Tests belong with each implementation; #8 supplies shared isolation/orchestration rather than postponing correctness. The [M1 plan](planning/m1/implementation-plan.md) and issue bodies define detailed acceptance criteria.
+
+See the [local PostgreSQL guide](development/local-postgresql.md) and [issue #3 validation](planning/m1/validation-issue-3.md) for current setup evidence; issue status remains pending review/merge until GitHub completion.
 
 ## Deferred milestones
 
