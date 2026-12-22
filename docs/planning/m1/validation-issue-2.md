@@ -47,3 +47,7 @@ These helpers are ad hoc local verification, not maintained test-suite files. St
 ## Limitations and handoff
 
 No browser-rendering, visual, accessibility, database integration, service startup, authentication, upload, or worker tests were run. Frontend evidence is HTTP/module serving and production compilation only. Compose services belong to #3, validated configuration/health/lifecycle and worker startup to #4, Prisma schema to #5, registration to #6, the UI shell/forms to #7, and shared database/browser testing infrastructure to #8. No migrations, environment secrets, cloud configuration, or deployments are introduced by this change.
+
+## Later planning change
+
+The Compose reference above records the scope at issue #2 validation time. Issue #15 and [ADR 0005](../../decisions/0005-defer-docker.md) subsequently defer Docker: issue #3 now covers native/local PostgreSQL, with local email setup in M2 and private storage setup in M4. This changes no recorded issue #2 test result.

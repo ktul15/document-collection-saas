@@ -158,7 +158,7 @@ An item is considered satisfied only after a staff member approves its current s
 ### FR-07 — Document upload and storage
 
 - Accept PDF, JPEG and PNG in MVP. Limit upload to 20 MiB per file (configurable). A submission represents one file; require a new item in the template for each separate document expected. Multi-file bundles and ZIP files are deferred.
-- Implement upload through an authenticated API using bounded streaming/multipart parsing into private S3-compatible object storage. Local development uses MinIO or an equivalent private local adapter. Never store document binaries in PostgreSQL; persist only file metadata and private storage references.
+- Implement upload through an authenticated API using bounded streaming/multipart parsing into private S3-compatible object storage. Set up MinIO or an equivalent private development adapter with the M4 upload feature; Docker is not a prerequisite. M1 does not provision object storage. Never store document binaries in PostgreSQL; persist only file metadata and private storage references.
 - Check active organization, client ownership, request state, item state and size/type restrictions before accepting a submission; validate actual file signatures in addition to filename and declared MIME type. Do not execute or render uploaded content as HTML.
 - Generate random, unique storage keys; store original filename only as metadata and sanitize it for downloads. Do not use original user filenames as object keys.
 - Store size, media type, storage key, timestamps, uploader and submission version.
@@ -190,7 +190,7 @@ An item is considered satisfied only after a staff member approves its current s
 
 ### FR-10 — Notifications and reminders
 
-- Send invitation, new-request, rejection and reminder emails using a provider abstraction (SMTP is sufficient). Local mode uses Mailpit or an equivalent test email sink. Do not include financial document contents or attachments in emails.
+- Send invitation, new-request, rejection and reminder emails using a provider abstraction (SMTP is sufficient). Set up a native Mailpit installation or equivalent test email sink with M2 invitations and configured password resets; Docker is not a prerequisite. Introduce the minimal durable asynchronous delivery foundation in M2, extend it for M3/M4 events, and add recurring/reminder scheduling in M5. Do not include financial document contents or attachments in emails.
 - Initial reminder policy: one email on the due day and one three calendar days after it, provided a request is open and contains items awaiting submission or replacement. Pending review alone does not warrant a client reminder. Staff can disable reminders in organization settings or manually resend a reminder with a clearly distinct action and rate limit.
 - Background processing creates durable notification tasks with unique logical event keys so recurring scans cannot enqueue the same reminder multiple times.
 - Worker claims pending jobs atomically, records attempts, retries transient failures with bounded backoff, and records terminal failure. Expired claims recover after a bounded lease; protect completion updates with claim tokens.
@@ -305,11 +305,11 @@ Use a modular monolith with two runtime processes: API and background worker. Sh
 | API | Node.js + Express |
 | Database | PostgreSQL + Prisma ORM; versioned SQL migrations for constraints/indexes requiring custom SQL |
 | Sessions | Opaque server-side sessions backed by PostgreSQL; secure cookie |
-| Files | Private S3-compatible storage; MinIO locally |
+| Files | Private S3-compatible storage; native MinIO or equivalent development adapter introduced in M4 |
 | Background processing | Node worker + persistent PostgreSQL jobs, periodic scans, row locks and leases |
-| Email | SMTP transport abstraction; Mailpit locally |
+| Email | SMTP transport abstraction; native Mailpit or equivalent local test sink introduced in M2 |
 | Tests | Vitest, Supertest, Playwright |
-| Infrastructure | Docker Compose, GitHub Actions, documented deployment |
+| Infrastructure | Native local PostgreSQL setup, GitHub Actions, documented deployment; Docker/Compose deferred |
 
 Pin mutually compatible stable dependency versions and commit a lockfile; do not hardcode assumptions about the latest package release. Use existing compatible libraries if repository already has equivalents. Document substitutions.
 
@@ -338,8 +338,7 @@ docs/
   data-model.md
   api.md
   decisions/
-infra/
-docker-compose.yml
+infra/                  optional setup support; no Compose file required
 .env.example
 README.md
 ```
@@ -496,9 +495,9 @@ Do not rely solely on UI clicks. Cover domain invariants with automated tests ag
 
 ## 15. Configuration, deployment and sample data
 
-Provide .env.example with safe placeholders for database URL, app origin, session settings, object storage endpoint/bucket/credentials, email transport, job poll interval, file size cap and environment. Validate configuration at startup. Never commit .env secrets.
+Provide .env.example with safe placeholders for the database URL and application settings needed in M1. Add email settings with M2 delivery and object storage settings with M4 uploads; the full configuration eventually includes app origin, session settings, object storage endpoint/bucket/credentials, email transport, job poll interval, file size cap and environment. Validate settings for enabled features at startup; absent SMTP/storage configuration must not block M1 when those workflows are unimplemented/disabled. Never silently disable an enabled feature with invalid configuration. Never commit .env secrets.
 
-Local Docker Compose should provide PostgreSQL with a persistent volume and health check, MinIO, Mailpit, and optionally app services. Document initialization, Prisma client generation, migration application, seeding, dev commands, test commands, and clean shutdown. Ensure test/seed/reset commands cannot accidentally target live production data. Include reset instructions for the synthetic demo.
+Docker and Compose are deferred by user decision and are not prerequisites for current milestones. M1 issue #3 documents and verifies a native/local PostgreSQL instance, project-specific development credentials/database, local connectivity, restart persistence, and safe shutdown versus an explicit guarded reset. Do not change unrelated existing databases or install services as part of a planning-only change. Introduce the local SMTP sink and durable invitation/reset delivery in M2; introduce private development object storage and privacy/persistence checks in M4. Document initialization, Prisma client generation, migration application, seeding, dev commands, test commands, and clean shutdown as each feature is implemented. Ensure test/seed/reset commands cannot accidentally target production data; add synthetic demo reset instructions with the relevant workflows. Reconsider optional Docker orchestration only in a later explicitly approved change.
 
 CI checks: install from lockfile, generate Prisma client, apply committed migrations to a clean PostgreSQL test database, lint, type-check, unit/integration tests, frontend/backend production build. E2E may run in CI or as a documented separate command; report which tests actually ran.
 
@@ -528,10 +527,10 @@ The estimates are planning targets, not promises. Keep each milestone runnable a
 
 | Week | Budget | Scope / exit condition |
 |---|---:|---|
-| 1 | 18 h | Review requirements; scaffolding, local infra, schema/indexes, route structure, UI shell, auth foundation; document architecture. Build starts and tests run. |
-| 2 | 18 h | Sessions, organization membership, role authorization, invitations and client management; tenant-isolation tests and seed data. |
+| 1 | 18 h | Review requirements; scaffolding, native/local PostgreSQL setup, schema/indexes, route structure, UI shell, auth foundation; document architecture. Build starts and tests run. |
+| 2 | 18 h | Sessions, organization membership, role authorization, invitations, native SMTP test sink/minimal durable email delivery, and client management; tenant-isolation tests and seed data. |
 | 3 | 18 h | Template editor, request creation/lists/details, item state machine, activity events, basic dashboard; snapshot and idempotency tests. |
-| 4 | 18 h | Client portal, private storage, upload/versioning, review/rejection/replacement, cancellation and completion; negative authorization and concurrent transition tests. |
+| 4 | 18 h | Client portal, private development storage setup and verification, upload/versioning, review/rejection/replacement, cancellation and completion; negative authorization and concurrent transition tests. |
 | 5 | 18 h | Recurring monthly rules, durable worker, reminder notifications, operational visibility, recurrence/retry tests. |
 | 6 | 18 h | Complete missing essentials, accessibility/responsive review, security regression, end-to-end and synthetic load test, CI/deployment config, README and portfolio documentation. |
 
@@ -543,7 +542,7 @@ At the end of Week 4, demonstrate a complete manual request lifecycle. Do not mo
 - PostgreSQL schema, versioned migrations, relational constraints, indexes and reproducible test/demo data.
 - Secure private file-storage integration and test email transport.
 - Automated tests for critical functionality and concurrency; documented actual results.
-- Docker/local setup, example config, CI workflow and repeatable deployment instructions.
+- Reproducible native/local setup, staged example config, CI workflow and repeatable deployment instructions; Docker/Compose remains deferred.
 - Professional README with product overview, screenshots, instructions, tested demo credentials (demo only), architecture diagram, important APIs, design trade-offs and known limitations.
 - Data model diagram and short ADRs covering tenant isolation, authentication/session choice, upload consistency, request version snapshots, recurrence idempotency and worker reliability.
 - API examples and a simple end-to-end demonstration script.

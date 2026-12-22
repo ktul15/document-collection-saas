@@ -2,15 +2,24 @@
 
 ## Objective and exit condition
 
-Deliver the specification’s first 18-hour milestone: runnable workspace, local services, initial schema/indexes, API routes, UI shell, authentication groundwork, and architecture documentation. The application builds and meaningful tests run against PostgreSQL. Architecture documentation is complete; issue #2 implements the initial workspace. Remaining tasks retain their own acceptance gates.
+Deliver the specification’s first 18-hour milestone: runnable workspace, native/local PostgreSQL setup, initial schema/indexes, API routes, UI shell, authentication groundwork, and architecture documentation. The application builds and meaningful tests run against PostgreSQL. Architecture documentation is complete; issue #2 delivered the initial workspace. Remaining tasks retain their own acceptance gates.
 
 ## Scope decisions
 
-- Use React/Vite, Express, strict TypeScript, npm workspaces, PostgreSQL/Prisma, MinIO, and Mailpit. Pin compatible versions during implementation.
+- Use React/Vite, Express, strict TypeScript, npm workspaces, and native/local PostgreSQL/Prisma in M1. Docker/Compose is deferred; introduce a local SMTP sink in M2 and private S3-compatible development storage in M4. Pin compatible versions when each dependency is introduced.
 - M1 delivers atomic owner registration and password hashing. Full login/logout/sessions, current-user endpoint, invitations, authorization flows, client management, and tenant-isolation acceptance scenarios are M2. FR-01 remains incomplete until session establishment is delivered. M2 also introduces the minimal durable asynchronous email-delivery foundation required by invitations and configured password resets; M3/M4 add their notification event types, and M5 extends it with recurrence/reminders.
 - M1 schema includes users, organizations, memberships, and sessions. Add business tables with their milestones; document the full intended relational model now.
 - PostgreSQL is the database baseline. Issue #11 corrected the earlier MongoDB guidance in AGENTS.md on `dev`; issue #1 records that resolution without modifying AGENTS.md. See the [architecture](../../architecture.md) and [implementation checklist](../../implementation-checklist.md).
 - No external app deployment, real client records, production credentials, or business-workflow mocks are needed.
+
+## Service setup deferred from M1
+
+The user-approved [ADR 0005](../../decisions/0005-defer-docker.md) defers Docker and narrows #3 to native/local PostgreSQL. Dependencies #4/#5 still require #3's database setup. #4 validates only implemented/enabled feature settings; M1 does not require SMTP or storage credentials. #9 provisions an isolated CI PostgreSQL instance and #10 documents the Docker-free local path.
+
+- [M2 email setup/durable delivery — #16](https://github.com/ktul15/document-collection-saas/issues/16) must precede completion of invitation/configured reset flows. It depends on #3/#5 persistence groundwork and is implemented with the M2 security workflows.
+- [M4 private storage setup — #17](https://github.com/ktul15/document-collection-saas/issues/17) must precede completion of uploads/downloads, after #3/#5 and the M2 authorization/M3 request foundations.
+
+These requirements remain mandatory, but their estimates belong to detailed M2/M4 planning. The M1 18-hour total and #3's 1.5-hour planning target are unchanged. No services are provisioned by this scope revision.
 
 ## Task breakdown
 
@@ -18,7 +27,7 @@ Deliver the specification’s first 18-hour milestone: runnable workspace, local
 |---|---|---:|---|
 | M1.01 | [Record M1 architecture and implementation boundaries](issues/01-architecture.md) | 1 h | None |
 | M1.02 | [Scaffold the strict TypeScript workspace and quality scripts](issues/02-workspace.md) | 2 h | architecture |
-| M1.03 | [Add reproducible local PostgreSQL, MinIO, and Mailpit services](issues/03-infrastructure.md) | 1.5 h | workspace |
+| M1.03 | [Set up local PostgreSQL and development configuration](issues/03-infrastructure.md) | 1.5 h | workspace |
 | M1.04 | [Implement validated configuration and API/worker entry points](issues/04-api-foundation.md) | 1.5 h | workspace, infrastructure |
 | M1.05 | [Create identity and tenancy schema with reviewed PostgreSQL migrations](issues/05-database.md) | 2.5 h | architecture, workspace, infrastructure |
 | M1.06 | [Implement transactional owner registration and password hashing](issues/06-owner-registration.md) | 2 h | api-foundation, database |
@@ -31,7 +40,7 @@ Deliver the specification’s first 18-hour milestone: runnable workspace, local
 
 ## Execution order
 
-Start with architecture, then workspace and local infrastructure. Establish the API/configuration and relational schema before registration. Connect the UI to the real endpoint, consolidate tests, add CI, then verify the documented clean setup. Dependencies must be completed before dependent tasks start. Tests described in feature issues are part of those changes; the testing task adds shared isolation and orchestration rather than postponing correctness.
+Start with architecture, then workspace and native/local PostgreSQL setup. Establish the API/configuration and relational schema before registration. Connect the UI to the real endpoint, consolidate tests, add CI, then verify the documented clean setup. Dependencies must be completed before dependent tasks start. Tests described in feature issues are part of those changes; the testing task adds shared isolation and orchestration rather than postponing correctness.
 
 ## GitHub setup
 
@@ -45,7 +54,7 @@ Start with architecture, then workspace and local infrastructure. Establish the 
 
 ## Exit checklist
 
-- [ ] Fresh lockfile install and service startup documented and verified.
+- [ ] Fresh lockfile install and native/local PostgreSQL startup documented and verified without Docker.
 - [ ] PostgreSQL migrations and integrity tests pass.
 - [ ] API and worker start; readiness detects database failures.
 - [ ] Real owner registration is atomic, hashes passwords, and returns safe fields.
@@ -56,4 +65,4 @@ Start with architecture, then workspace and local infrastructure. Establish the 
 
 ## Publication status
 
-Created the public [repository](https://github.com/ktul15/document-collection-saas), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), and [issues #1–#10](https://github.com/ktul15/document-collection-saas/issues?q=is%3Aissue+milestone%3A%22M1+%E2%80%94+Foundation+and+authentication+groundwork%22). `issues.json` contains verified issue URLs; issue bodies link their dependencies. The linked [GitHub Project](https://github.com/users/ktul15/projects/17) provides an [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) grouped by Status: Todo → In Progress → In Review → Done. All 10 issues were initially added to Todo with their estimates recorded; consult the board for current status. The repository is public; the project retains its default private visibility. Issue #1 architecture documentation is complete; issue #2 workspace scaffolding is in progress. Consult GitHub for current delivery state.
+Created the public [repository](https://github.com/ktul15/document-collection-saas), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), and [issues #1–#10](https://github.com/ktul15/document-collection-saas/issues?q=is%3Aissue+milestone%3A%22M1+%E2%80%94+Foundation+and+authentication+groundwork%22). `issues.json` contains verified issue URLs; issue bodies link their dependencies. The linked [GitHub Project](https://github.com/users/ktul15/projects/17) provides an [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) grouped by Status: Todo → In Progress → In Review → Done. All 10 issues were initially added to Todo with their estimates recorded; consult the board for current status. The repository is public; the project retains its default private visibility. Issues #1 and #2 are complete. Issue #3 now covers native/local PostgreSQL and remains Todo until implementation. Consult GitHub for current delivery state.

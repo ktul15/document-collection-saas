@@ -12,7 +12,7 @@ The six-week MVP needs a real browser/API workflow plus recurring background wor
 
 Use strict TypeScript and npm workspaces for `apps/web` and `apps/api`. React/Vite owns the browser; Express owns HTTP. Run API and worker as separate Node processes from the API workspace, sharing domain functions and infrastructure adapters. Organize by feature with thin routing, explicit authorization, and useful data access boundaries. Add `packages/shared` only when DTOs or validation are actually shared.
 
-Use PostgreSQL/Prisma, private S3-compatible storage, and an SMTP abstraction. Docker Compose will run PostgreSQL, MinIO, and Mailpit locally. Pin compatible tool/dependency versions and commit the lockfile during scaffolding.
+Use PostgreSQL/Prisma, private S3-compatible storage, and an SMTP abstraction. The original Compose setup decision is superseded by [ADR 0005](0005-defer-docker.md): M1 uses native/local PostgreSQL, M2 introduces a local SMTP sink, and M4 introduces private development storage. Docker/Compose is deferred. Pin compatible tool/dependency versions and commit the lockfile during scaffolding.
 
 ## Consequences
 
@@ -20,4 +20,4 @@ One codebase and database simplify transactions and testing. Separate worker sta
 
 ## Validation and ownership
 
-Issue #2 scaffolds the workspace, #3 supplies local infrastructure, and #4 supplies API/worker entry points. Record actual build/startup check results in each implementation PR; the architecture-only issue #1 ran no runtime checks.
+Issue #2 scaffolds the workspace, #3 supplies native/local PostgreSQL setup, and #4 supplies API/worker entry points. Record actual build/startup check results in each implementation PR; the architecture-only issue #1 ran no runtime checks.

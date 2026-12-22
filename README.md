@@ -2,7 +2,7 @@
 
 A multi-tenant document collection and review application for small bookkeeping and accounting firms.
 
-**Status:** Web/API workspace scaffold under development in issue #2. No authentication, database persistence, document workflows, or worker processing is implemented yet.
+**Status:** Web/API workspace scaffold delivered in issue #2. No authentication, database persistence, document workflows, or worker processing is implemented yet.
 
 ## Requirements and setup
 
@@ -21,7 +21,7 @@ The root command runs both applications and terminates the companion process if 
 - Web: <http://127.0.0.1:5173> — a development placeholder page.
 - API: <http://127.0.0.1:3001> — an empty Express application; all routes currently return 404, including `/api/v1/auth/register`. No health endpoints exist yet.
 
-No `.env` file or external service is required for this issue. Validated configuration, health/error middleware, and the worker entry point arrive in #4; Compose services arrive in #3.
+No `.env` file or external service is required for the current scaffold. Issue #3 will set up native/local PostgreSQL and development configuration without Docker. Validated configuration, health/error middleware, and the worker entry point arrive in #4. Local SMTP sink/durable delivery setup belongs to M2 and private object storage setup to M4. Docker/Compose is deferred; no services have been provisioned by this planning change.
 
 ## Development commands
 
@@ -55,7 +55,7 @@ apps/api/src/      Express app factory and independent server entry point
 apps/api/tests/    Listener/import and unavailable-route smoke tests
 ```
 
-The API uses native ESM with NodeNext TypeScript resolution and `.js` import specifiers; its production build excludes tests. Vite handles browser bundling. PostgreSQL/Prisma, private S3-compatible storage (MinIO locally), SMTP (Mailpit locally), and the separate worker remain planned.
+The API uses native ESM with NodeNext TypeScript resolution and `.js` import specifiers; its production build excludes tests. Vite handles browser bundling. Native/local PostgreSQL/Prisma, private S3-compatible development storage, a local SMTP sink, and the separate worker remain planned. Service setup is staged by milestone; see [ADR 0005](docs/decisions/0005-defer-docker.md).
 
 ## Project documentation
 
