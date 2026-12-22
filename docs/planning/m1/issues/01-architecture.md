@@ -6,7 +6,7 @@ Part of M1 — Foundation and authentication groundwork (specification section 1
 
 ## Estimate
 
-1 hours; planning target, not a guarantee.
+1 hour; planning target, not a guarantee.
 
 ## Dependencies
 
@@ -27,7 +27,7 @@ docs/architecture.md; docs/decisions/; docs/implementation-checklist.md
 
 - [ ] Architecture explains runtime boundaries and request authorization direction.
 - [ ] Checklist maps M1 tasks and makes deferred M2–M6 behavior explicit.
-- [ ] Record the PostgreSQL baseline discrepancy in the existing AGENTS.md without changing that file under the earlier preservation instruction.
+- [ ] Record that issue #11 already resolved the earlier AGENTS.md MongoDB discrepancy in favor of PostgreSQL; do not change AGENTS.md in issue #1.
 
 ## Verification
 

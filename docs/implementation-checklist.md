@@ -1,0 +1,45 @@
+# Implementation checklist
+
+**Status:** Issue #1 documentation drafted for review. No application code, migrations, local services, or automated test suite exists yet. Checked items below indicate documented decisions only, not implemented runtime behavior. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+
+## Architecture baseline — issue #1
+
+- [x] Describe runtime boundaries and planned workspace/module responsibilities in [architecture.md](architecture.md).
+- [x] Record decisions for [modular monolith](decisions/0001-modular-monolith.md), [tenant integrity](decisions/0002-tenant-relational-integrity.md), [sessions](decisions/0003-server-side-sessions.md), and [migrations](decisions/0004-schema-and-migration-ownership.md).
+- [x] Separate M1 registration groundwork from M2 session-established onboarding.
+- [x] Preserve the complete target model in specification section 10 while staging schema implementation.
+- [x] Reconcile historical MongoDB guidance: [issue #11](https://github.com/ktul15/document-collection-saas/issues/11) corrected AGENTS.md to PostgreSQL on dev. Issue #1 makes no AGENTS.md changes.
+- [ ] Complete senior review/user selection, commit, merge into dev, and record issue #1 completion evidence.
+
+## M1 — 18-hour planning target
+
+| Complete | Issue | Delivery evidence required |
+|---|---|---|
+| [ ] | [#1 Architecture baseline](https://github.com/ktul15/document-collection-saas/issues/1) | Reviewed architecture/ADRs/checklist, valid links, explicit deferred scope, merged PR. |
+| [ ] | [#2 TypeScript workspace](https://github.com/ktul15/document-collection-saas/issues/2) | Clean lockfile install; strict types, lint, and web/API builds pass. |
+| [ ] | [#3 Local services](https://github.com/ktul15/document-collection-saas/issues/3) | Compose validates; PostgreSQL, private MinIO bucket, Mailpit, and persistence verified. |
+| [ ] | [#4 API/worker foundation](https://github.com/ktul15/document-collection-saas/issues/4) | Configuration/error/health checks; independent startup and graceful shutdown. No background processing claim. |
+| [ ] | [#5 Identity schema](https://github.com/ktul15/document-collection-saas/issues/5) | Fresh/repeat migration application; integrity and rollback tests against real PostgreSQL. |
+| [ ] | [#6 Owner registration](https://github.com/ktul15/document-collection-saas/issues/6) | Atomic user/organization/owner membership, password hashing, safe responses, validation and rollback tests. No session issued yet. |
+| [ ] | [#7 Web shell](https://github.com/ktul15/document-collection-saas/issues/7) | Real registration form states, keyboard/mobile checks, frontend checks; no fabricated authenticated dashboard. |
+| [ ] | [#8 Test foundation](https://github.com/ktul15/document-collection-saas/issues/8) | Isolated migrated test database, unsafe-target guards, repeatable unit/integration tests and real registration browser smoke. |
+| [ ] | [#9 Baseline CI](https://github.com/ktul15/document-collection-saas/issues/9) | Actual successful install/generation/migration/lint/typecheck/test/build workflow; state where browser smoke runs. |
+| [ ] | [#10 Clean setup/handoff](https://github.com/ktul15/document-collection-saas/issues/10) | Reproduce README setup, startup, tests, and builds; record limitations and M2 handoff. |
+
+M1 closes only when the application starts/builds and meaningful tests run. Documentation completion alone does not satisfy M1. Tests belong with each implementation; #8 supplies shared isolation/orchestration rather than postponing correctness. The [M1 plan](planning/m1/implementation-plan.md) and issue bodies define detailed acceptance criteria.
+
+## Deferred milestones
+
+All items below remain unimplemented. These are milestone-level checks, not new GitHub issues or completed acceptance claims.
+
+- [ ] **M2 — Identity and client access:** Full session lifecycle, current-user workspaces, membership/role policies, invitations, client management, session establishment after registration, conditional password reset, security-action audits, synthetic seeds, and tenant/client isolation tests. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and Mailpit integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
+- [ ] **M3 — Requests:** Template editor, immutable request item snapshots, manual requests and idempotency, state transitions, activity/audit views, lists/details, and basic dashboard; add asynchronous new-request notifications to the M2 delivery foundation. Introduce required schema with each feature.
+- [ ] **M4 — Manual lifecycle:** Client portal, bounded validated private uploads/downloads, immutable versions, rejection/replacement, approval/completion, cancellation, storage/DB failure reconciliation, negative authorization and concurrent transition tests; extend asynchronous delivery with rejection notifications. Demonstrate the complete manual lifecycle before proceeding.
+- [ ] **M5 — Automation:** Monthly rules with durable cursors and duplicate prevention, extend the M2 durable delivery foundation for reminders, reminder eligibility, bounded retries and recovery, expiry/orphan maintenance execution, and operational visibility. Preserve at-least-once email limitations.
+- [ ] **M6 — Acceptance and handoff:** Close missing essentials; accessibility/responsive and security regressions; full lifecycle E2E and synthetic load results; CI/deployment configuration; README, API/data-model/decision documentation and portfolio evidence. Any live deployment requires separately authorized access; report unvalidated provider behavior.
+
+## Validation record for issue #1
+
+- Design cross-check: specification sections 1, 4, 9, 10, and 17, plus session/security and business-invariant requirements.
+- Planned local checks: `git diff --check`, documentation link/anchor validation, and checklist/issue mapping verification. Record actual results in the PR and issue closure comment.
+- No application tests or runtime checks apply yet; no performance, authorization, transaction, storage, or session behavior has been validated.

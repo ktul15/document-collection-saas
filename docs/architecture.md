@@ -1,0 +1,76 @@
+# Architecture baseline
+
+**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Application code, migrations, local services, and automated tests are not implemented. The following describes intended behavior, not verified runtime capabilities.
+
+The [product specification](../document-collection-saas-spec.md), especially sections 1, 4, 9, 10, and 17, defines the requirements. The [implementation checklist](implementation-checklist.md) tracks delivery. Dependency versions will be selected and pinned during scaffolding; this document makes no version compatibility claims.
+
+## Runtime boundaries
+
+Use a modular monolith with a browser application and two backend processes from one API workspace: Express handles HTTP, and a separate Node worker handles durable background work. Both backend processes share domain services and PostgreSQL persistence; neither requires internal HTTP calls to the other.
+
+```mermaid
+flowchart LR
+    Browser[React browser app] -->|HTTPS /api/v1| API[Express API]
+    API --> DB[(PostgreSQL)]
+    API --> Storage[Private S3-compatible storage]
+    Worker[Node worker] --> DB
+    Worker --> Mail[SMTP transport]
+    Worker -->|Orphan reconciliation when implemented| Storage
+```
+
+| Boundary | Responsibility |
+|---|---|
+| Browser | React/Vite, React Router, TanStack Query, React Hook Form/Zod, Tailwind, accessible forms and responsive layouts. Treat all browser input as untrusted. |
+| API | Validate input, resolve identity and membership, authorize resources, execute domain transitions, and return safe DTOs/errors. Stream authorized uploads/downloads. |
+| Worker | Claim persisted work, enforce current eligibility, run recurring scans, send notifications, retry failures, and clean up expired records/orphans in bounded batches. |
+| PostgreSQL | Store relational business data, sessions, durable jobs, audit events, constraints, and transactional state. Access through Prisma and reviewed parameterized SQL where necessary. |
+| Private storage | Hold document binaries using generated keys; database holds metadata and references. No permanent public URLs or browser-held storage credentials. |
+| SMTP | Deliver notifications outside database transactions; use Mailpit locally and synthetic recipients. |
+
+Local Docker Compose will provide PostgreSQL, MinIO, and Mailpit. M1 adds service configuration and process startup; minimal durable invitation/password-reset email delivery arrives in M2, real upload/review in M4, and recurring generation/reminders in M5. Production hosting is a later configuration task, not a deployment performed by this issue.
+
+## Workspace and module organization
+
+Use npm workspaces and strict TypeScript. Planned paths:
+
+```text
+apps/web/src/           app/, features/, components/, api/
+apps/api/src/           modules/, middleware/, infrastructure/, worker/, config/
+apps/api/prisma/        schema.prisma and reviewed migrations/
+packages/shared/       DTOs/validation only when actually shared
+infra/                 local infrastructure support
+```
+
+These application paths do not exist yet. Keep routes thin: validated transport input → authorization → domain/service function → explicit data access. Organize backend modules around auth, organizations, clients, templates, requests, submissions, recurrence, notifications, and audit as they are introduced. Worker entry points call the same applicable domain rules. Avoid unused shared packages, generic repositories, microservices, and event buses. See [ADR 0001](decisions/0001-modular-monolith.md).
+
+## Identity and tenant authorization
+
+A user is global; a membership connects that user to one organization with an owner, staff, or client role. Users may belong to multiple organizations, with at most one membership per user/organization under the specified unique constraint. A client-role membership must reference that organization's client record.
+
+For each protected request, the intended sequence is:
+
+1. Resolve a valid, unexpired, non-revoked server-side session to a user.
+2. Validate the route's organization ID against that user's active membership; an ID is a resource selector, not proof of access.
+3. Apply the operation's role policy and constrain every tenant query by the validated organization ID. Client queries additionally constrain the membership's client ID.
+4. Verify the referenced resource chain, active/archive state, and expected workflow state before reading or mutating it. Recheck membership on subsequent calls so revocation takes effect, including downloads.
+5. Return a safe DTO; use 404 for inaccessible cross-scope resources and the specification's consistent errors for other failures.
+
+Owners/staff review documents within their organization; clients upload only to their own requests. Worker system actions require explicit organization context and eligibility checks, including archived clients and revoked recipients. UI route guards are usability aids; server checks enforce access. Composite foreign keys reinforce structural isolation but do not replace authorization. See [ADR 0002](decisions/0002-tenant-relational-integrity.md) and [ADR 0003](decisions/0003-server-side-sessions.md).
+
+## Persistence and consistency
+
+Use UUID primary keys, non-null organization IDs on tenant tables, consistent snake_case SQL names, and timestamptz for instants. Calculate calendar rules with explicit IANA timezones. Use foreign keys and tenant-aware composite references, uniqueness, and check constraints; reserve bounded JSONB for metadata/settings.
+
+The full target logical model remains specification section 10: users, organizations, memberships, sessions, invitations, clients, templates, template items, requests, request items, submissions, recurring rules, notification jobs, audit events, and idempotency records. Implement it in stages rather than creating unused feature tables now. [ADR 0004](decisions/0004-schema-and-migration-ownership.md) maps milestones and migration ownership.
+
+Critical transitions use transactions. Owner registration creates user, organization, and owner membership atomically. Later upload/review/cancel paths lock the common request row in a consistent order and validate current state; approval and request completion commit together. Template items are snapshotted into immutable request definitions; submission file versions remain immutable.
+
+Database constraints prevent duplicate occurrence/event keys. Workers use short job-claim transactions with row locks, leases, and claim tokens; external email and storage I/O remain outside retriable transactions. Email remains best-effort at-least-once. Storage/DB failures need compensation or recorded orphan reconciliation, not claims of a distributed transaction. Expiry checks are explicit; indexed worker cleanup removes expired rows later.
+
+## M1 boundary and validation
+
+M1 creates the workspace, local infrastructure, initial identity schema, API/worker entry points, UI shell, atomic owner registration with password hashing, and initial tests/CI/documentation. Session table design is groundwork only. Registration does not issue a session in M1; the UI must explain that sign-in is not available yet. FR-01 and the specification's session-established onboarding acceptance check remain incomplete until M2.
+
+M2 delivers session lifecycle, current-user workspaces, roles, invitations, client management, and tenant-isolation tests. Invitation and configured password-reset flows also introduce a minimal durable notification queue and SMTP worker delivery: enqueue with the relevant database change, claim with leases/tokens, send outside the transaction, retry transient failures with bounded backoff, and recover expired claims. Validate token expiry/revocation and recipient eligibility before sending; never log token-bearing content. Use Mailpit locally. Later features extend this foundation with their required event types; M5 adds recurring scans, reminder scheduling/eligibility, and operational visibility. Email remains asynchronous and best-effort at-least-once from M2 onward. M3–M6 deliver request workflows, private uploads/review, recurring work, and final acceptance/hardening as detailed in the checklist. Authentication protects business routes before those routes are exposed; placeholders must not imply usable protected functionality.
+
+This issue validates design consistency and local documentation links. Later tasks run Vitest unit tests, Supertest integration tests against an isolated migrated PostgreSQL database, and Playwright browser tests. The M1 exit gate requires a runnable build and meaningful tests; documenting these plans does not satisfy that gate. Use synthetic organizations/documents only and report unavailable checks honestly.
