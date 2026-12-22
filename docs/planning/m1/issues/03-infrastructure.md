@@ -2,7 +2,7 @@
 
 Set up local PostgreSQL and development configuration without requiring Docker.
 
-Part of M1 — Foundation and authentication groundwork (specification section 17). Scope revised by the user-approved Docker deferral tracked in issue #15; provisioning remains unimplemented.
+Part of M1 — Foundation and authentication groundwork (specification section 17). Scope revised by the user-approved Docker deferral tracked in issue #15. Implementation evidence is recorded in docs/planning/m1/validation-issue-3.md; final review and merge are required before completion.
 
 ## Estimate
 
@@ -14,7 +14,7 @@ Part of M1 — Foundation and authentication groundwork (specification section 1
 
 ## Expected files
 
-.env.example; docs/development/local-postgresql.md; README.md; optional narrowly scoped setup support under infra/.
+.env.example; docs/development/local-postgresql.md; README.md; AGENTS.md; package.json; narrowly scoped lifecycle support and safety tests under infra/postgres/; planning/validation records.
 
 ## Scope
 

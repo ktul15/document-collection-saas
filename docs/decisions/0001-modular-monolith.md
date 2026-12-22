@@ -1,6 +1,6 @@
 # ADR 0001: Modular monolith and npm workspaces
 
-**Status:** Accepted design; web/API workspace scaffold introduced in issue #2. Infrastructure, worker, and domain implementation remain pending.
+**Status:** Accepted design; web/API workspace scaffold introduced in issue #2. Issue #3 adds the native/local PostgreSQL helper; worker and domain implementation remain pending.
 
 **Source:** Specification sections 1 and 9; issue #1.
 

@@ -17,9 +17,17 @@
     "build": "npm run build --workspaces",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test --workspace @document-collection/api",
+    "test": "npm run test:infra && npm run test --workspace @document-collection/api",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:setup": "node infra/postgres/local-db.js setup",
+    "db:start": "node infra/postgres/local-db.js start",
+    "db:stop": "node infra/postgres/local-db.js stop",
+    "db:restart": "node infra/postgres/local-db.js restart",
+    "db:check": "node infra/postgres/local-db.js check",
+    "db:status": "node infra/postgres/local-db.js status",
+    "db:reset": "node infra/postgres/local-db.js reset",
+    "test:infra": "node --test infra/postgres/local-db.test.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

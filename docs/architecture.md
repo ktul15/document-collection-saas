@@ -1,6 +1,6 @@
 # Architecture baseline
 
-**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Issue #2 introduces web/API scaffolding and initial API smoke tests. Migrations, local services, authentication, and business workflows remain unimplemented. Except for that scaffold, the following describes intended behavior, not verified runtime capabilities.
+**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Issue #2 introduces web/API scaffolding and initial API smoke tests. Issue #3 adds an isolated native/local PostgreSQL cluster and lifecycle helper; migrations, application database integration, authentication, and business workflows remain unimplemented. Except for that scaffold, the following describes intended behavior, not verified runtime capabilities.
 
 The [product specification](../document-collection-saas-spec.md), especially sections 1, 4, 9, 10, and 17, defines the requirements. The [implementation checklist](implementation-checklist.md) tracks delivery. The root lockfile and manifests pin the scaffold toolchain/dependencies; see README for setup and the validated versions. This architecture document makes no broader compatibility claims.
 
@@ -27,7 +27,7 @@ flowchart LR
 | Private storage | Hold document binaries using generated keys; database holds metadata and references. No permanent public URLs or browser-held storage credentials. |
 | SMTP | Deliver notifications outside database transactions; introduce native Mailpit or an equivalent local sink in M2 and use synthetic recipients. |
 
-Docker/Compose is deferred by user decision. M1 issue #3 will document and verify native/local PostgreSQL and development configuration; minimal durable invitation/password-reset email delivery arrives in M2, private development storage setup and real upload/review in M4, and recurring generation/reminders in M5. Production hosting is a later configuration task, not a deployment performed by this issue. [ADR 0005](decisions/0005-defer-docker.md) records the changed local setup decision; no native services are provisioned by the documentation change.
+Docker/Compose is deferred by user decision. M1 issue #3 provides native/local PostgreSQL and development configuration through the [local setup guide](development/local-postgresql.md); minimal durable invitation/password-reset email delivery arrives in M2, private development storage setup and real upload/review in M4, and recurring generation/reminders in M5. Production hosting is a later configuration task, not a deployment performed by this issue. [ADR 0005](decisions/0005-defer-docker.md) records the changed local setup decision; the earlier documentation-only decision provisioned no services; actual database validation is recorded separately for #3.
 
 ## Workspace and module organization
 
