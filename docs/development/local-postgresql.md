@@ -1,6 +1,6 @@
 # Local PostgreSQL development
 
-Issue #3 uses a dedicated native PostgreSQL cluster, without Docker. It reuses installed binaries and does not start/stop Postgres.app GUI databases, Homebrew services, or another project's instance. The API does not load environment configuration or connect to PostgreSQL until issue #4; Prisma schema/migrations arrive in #5.
+Issue #3 uses a dedicated native PostgreSQL cluster, without Docker. It reuses installed binaries and does not start/stop Postgres.app GUI databases, Homebrew services, or another project's instance. Issue #4 API/worker entry points load the root environment and probe PostgreSQL; Prisma schema/migrations still arrive in #5. See the [API guide](../api.md) for readiness and shutdown.
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ Validated here on macOS arm64 using existing Postgres.app **18.1** tools; no ins
 
 Setup uses [initdb](https://www.postgresql.org/docs/18/app-initdb.html) and [pg_ctl](https://www.postgresql.org/docs/18/app-pg-ctl.html). Credentials are generated into mode-600 files; the local cluster directory is mode 700. Never commit `.env`, `.pgpass` files, state, logs, or database data. Logs may contain SQL error context and must remain private.
 
-The committed `.env.example` is a placeholder reference, not a usable connection string. Do not copy it over a generated `.env`. Setup creates `.env` only if absent and never overwrites an existing file. If you already have `.env`, manually merge the `DATABASE_URL` from `.local/postgres/connection.env` without printing it in logs or chat. The local helper connects using its private state/passfiles, independently of `.env`; #4 must load and validate the intended application URL.
+The committed `.env.example` is a placeholder reference, not a usable connection string. Do not copy it over a generated `.env`. Setup creates `.env` only if absent and never overwrites an existing file. If you already have `.env`, manually merge the `DATABASE_URL` from `.local/postgres/connection.env` without printing it in logs or chat. The local helper connects using its private state/passfiles, independently of `.env`; the #4 API/worker configuration loader validates and uses the intended application URL.
 
 Repeated setup preserves cluster data and the generated password; it restores the project role's required attributes and ensures the database owner is correct. It refuses existing unmarked directories or unexpected database ownership rather than resetting them. A failed partial initialization is preserved for inspection, never automatically deleted. Run only one lifecycle/setup command at a time.
 
@@ -75,7 +75,7 @@ If `psql` is not on PATH, use `"$PG_BIN/psql"` in that command. For an interacti
 npm run db:reset -- --confirm=document_collection_dev
 ```
 
-Reset recreates only the fixed development database in the marked cluster; it does not remove the cluster or affect other databases. The exact confirmation is required, `NODE_ENV=production` is rejected, and the managed-server identity is verified before DROP/CREATE. There is no arbitrary URL, host, database, or data-path argument. Refusal cases are automated tests. The destructive success path was deliberately not executed against the development database during issue #3 verification.
+Reset recreates only the fixed development database in the marked cluster; it does not remove the cluster or affect other databases. The exact confirmation is required, `NODE_ENV=production` in the helper process environment is rejected (the helper does not load `.env`), and the managed-server identity is verified before DROP/CREATE. There is no arbitrary URL, host, database, or data-path argument. Refusal cases are automated tests. The destructive success path was deliberately not executed against the development database during issue #3 verification.
 
 Do not bypass a marker/path/ownership error by editing it or deleting `.local/`. A moved/copied checkout or missing metadata requires deliberate recovery/export, not automatic reset. Database migrations and shadow database permissions are designed in #5; `dcs_dev` intentionally lacks CREATEDB, so use an explicitly provisioned project shadow database if Prisma requires one.
 
@@ -87,4 +87,4 @@ Do not bypass a marker/path/ownership error by editing it or deleting `.local/`.
 - **Authentication failure:** ensure private passfiles exist and have mode 600. Rerun setup for this marked project cluster; never replace system authentication rules with trust.
 - **Existing `.env`:** preserve it and merge the generated local URL deliberately. No application readiness is claimed merely because the helper's DB check passes.
 
-See the [issue #3 validation record](../planning/m1/validation-issue-3.md) for actual checks. Issue #4 adds application config/readiness, #5 owns schema/migrations, and #8 supplies isolated integration-test database orchestration. Never run tests/seeds/reset against production or unrelated databases. SMTP/email remains [M2 #16](https://github.com/ktul15/document-collection-saas/issues/16); private storage remains [M4 #17](https://github.com/ktul15/document-collection-saas/issues/17). Neither is needed for this local database setup.
+See the [issue #3 validation record](../planning/m1/validation-issue-3.md) for actual checks. Issue #4 provides application config/readiness, #5 owns schema/migrations, and #8 supplies isolated integration-test database orchestration. Never run tests/seeds/reset against production or unrelated databases. SMTP/email remains [M2 #16](https://github.com/ktul15/document-collection-saas/issues/16); private storage remains [M4 #17](https://github.com/ktul15/document-collection-saas/issues/17). Neither is needed for this local database setup.

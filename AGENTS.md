@@ -2,13 +2,13 @@
 
 ## Project Structure & Module Organization
 
-This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; application database integration, authentication, business workflows, and worker processing remain unimplemented.
+This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; API/worker configuration, database connectivity/readiness, and safe lifecycle/error handling are available. Prisma schema, authentication, business workflows, and job processing remain unimplemented.
 
 Use the npm workspace layout below; feature modules, infrastructure, and shared packages are introduced as needed:
 
 - `apps/web/src/`: React/Vite entry point and placeholder page; future UI uses `app/`, `features/`, `components/`, and `api/`.
-- `apps/api/src/`: importable Express app factory and separate server entry point. Domain `modules/`, `middleware/`, `infrastructure/`, `worker/`, and `config/` are planned.
-- `apps/api/tests/`: Vitest/Supertest scaffold smoke tests.
+- `apps/api/src/`: importable app factory, server, `config/`, `middleware/`, health `routes/`, database adapter under `infrastructure/`, `runtime/`, and an idle `worker/` entry point. Domain `modules/` arrive with their features.
+- `apps/api/tests/`: Vitest/Supertest config, middleware/health, pool, import-safety, and shutdown tests.
 - `packages/shared/`: shared DTOs and validation schemas where useful.
 - `docs/`: architecture, data model, API documentation, and decisions.
 - `infra/postgres/`: isolated local PostgreSQL lifecycle helper and reset-safety tests. Read `docs/development/local-postgresql.md` before database operations.
@@ -23,14 +23,15 @@ Use Node 24.21.0 and npm 11.19.0 as documented in `README.md`. Run from the repo
 - `npm ci`: install both workspaces from the root lockfile.
 - `npm run dev`: start web and API together; frontend reloads, while API edits require restarting.
 - `npm run build`: build frontend and backend for production.
+- `npm run worker` / `npm run start:worker`: start the source/compiled idle worker; compiled startup requires a build.
 - `npm run lint` and `npm run typecheck`: check style and types.
-- `npm test`: run infrastructure reset-safety tests and two API scaffold smoke tests; automated application database integration and frontend/browser suites do not exist yet.
+- `npm test`: run infrastructure safety and API configuration/middleware/pool/shutdown tests; automated application database integration and frontend/browser suites do not exist yet.
 - `npm run db:setup` / `db:start` / `db:stop` / `db:restart`: manage only the marked project PostgreSQL cluster.
 - `npm run db:check` / `db:status`: check authenticated SQL/readiness or current status. `db:reset` is a separate destructive operation requiring exact confirmation; consult the database guide.
 - `npm run format` / `npm run format:check`: format or check source/configuration and README with Prettier.
 - Planned: `npm run test:e2e` for browser acceptance tests; this script is not configured yet.
 
-Commit dependency changes with the root lockfile. Issue #3 provides native/local PostgreSQL setup with generated ignored credentials; the API does not connect until #4/#5. Docker/Compose is deferred. Local SMTP sink/durable delivery setup belongs to M2 and private storage setup to M4. The current web/API scaffold and unit/smoke tests do not require a running database; later persistence checks do.
+Commit dependency changes with the root lockfile. Issue #3 provides native/local PostgreSQL setup with generated ignored credentials; API/worker entry points now load the root `.env` and probe database connectivity; Prisma schema/migrations remain #5. Docker/Compose is deferred. Local SMTP sink/durable delivery setup belongs to M2 and private storage setup to M4. Deterministic tests do not require a database. The worker startup probe and API readiness need PostgreSQL; liveness is DB-independent. Read `docs/api.md` for configuration/health/shutdown contracts.
 
 ## Coding Style & Naming Conventions
 
@@ -38,7 +39,7 @@ Use strict TypeScript, feature-based modules, thin routes, and explicit service/
 
 ## Testing Guidelines
 
-Node test-runner tests cover infrastructure reset guards; Vitest and Supertest cover the API scaffold. Playwright and the dedicated database integration setup are planned for issue #8. Prefer `*.test.ts` for unit/integration tests and `*.spec.ts` for browser tests. Cover tenant isolation, authorization, immutable submission versions, state transitions, idempotency, and worker concurrency. Integration tests need a dedicated real PostgreSQL test database with committed migrations applied. No numeric coverage threshold is specified; satisfy the specification’s acceptance checks and report actual results.
+Node test-runner tests cover infrastructure reset guards; Vitest and Supertest cover config, middleware/health, pool behavior, and shutdown. Playwright and the dedicated database integration setup are planned for issue #8. Prefer `*.test.ts` for unit/integration tests and `*.spec.ts` for browser tests. Cover tenant isolation, authorization, immutable submission versions, state transitions, idempotency, and worker concurrency. Integration tests need a dedicated real PostgreSQL test database with committed migrations applied. No numeric coverage threshold is specified; satisfy the specification’s acceptance checks and report actual results.
 
 ## Commit and Pull Request Guidelines
 

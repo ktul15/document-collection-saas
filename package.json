@@ -27,7 +27,9 @@
     "db:check": "node infra/postgres/local-db.js check",
     "db:status": "node infra/postgres/local-db.js status",
     "db:reset": "node infra/postgres/local-db.js reset",
-    "test:infra": "node --test infra/postgres/local-db.test.js"
+    "test:infra": "node --test infra/postgres/local-db.test.js",
+    "worker": "npm run worker --workspace @document-collection/api",
+    "start:worker": "npm run start:worker --workspace @document-collection/api"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
