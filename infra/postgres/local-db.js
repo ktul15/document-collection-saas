@@ -361,6 +361,20 @@ async function setup() {
   check(state);
 }
 
+// Tooling-only boundary: never expose this private management context to HTTP handlers.
+export function managedProject() {
+  const state = loadState();
+  assertOwnedServer(state);
+  return {
+    projectRoot,
+    localRoot,
+    port,
+    bin: state.bin,
+    developmentPassword: state.appPassword,
+    sql: (statement) => sql(state, statement),
+  };
+}
+
 export async function main(args) {
   const [command, ...rest] = args;
   if (command === 'reset') validateResetRequest(rest, process.env.NODE_ENV);

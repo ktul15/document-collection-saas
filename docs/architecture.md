@@ -1,6 +1,6 @@
 # Architecture baseline
 
-**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Issue #2 introduces web/API scaffolding and initial API smoke tests. Issue #3 adds an isolated native/local PostgreSQL cluster and lifecycle helper; issue #4 adds configuration, DB readiness, middleware, and idle worker startup. Migrations, authentication, business workflows, and real job processing remain unimplemented. Except for that scaffold, the following describes intended behavior, not verified runtime capabilities.
+**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Issue #2 introduces web/API scaffolding and initial API smoke tests. Issue #3 adds an isolated native/local PostgreSQL cluster and lifecycle helper; issue #4 adds configuration, DB readiness, middleware, and idle worker startup. Issue #5 adds four-table identity/tenancy migrations and a shared-pool Prisma client. Authentication endpoints, business workflows, and real job processing remain unimplemented. Except for that scaffold, the following describes intended behavior, not verified runtime capabilities.
 
 The [product specification](../document-collection-saas-spec.md), especially sections 1, 4, 9, 10, and 17, defines the requirements. The [implementation checklist](implementation-checklist.md) tracks delivery. The root lockfile and manifests pin the scaffold toolchain/dependencies; see README for setup and the validated versions. This architecture document makes no broader compatibility claims.
 
@@ -43,7 +43,7 @@ infra/                 local infrastructure support
 
 Web/API scaffold source now exists; feature directories, Prisma files, shared packages, and infrastructure configuration will arrive as needed in later issues. Keep routes thin: validated transport input → authorization → domain/service function → explicit data access. Organize backend modules around auth, organizations, clients, templates, requests, submissions, recurrence, notifications, and audit as they are introduced. Worker entry points call the same applicable domain rules. Avoid unused shared packages, generic repositories, microservices, and event buses. See [ADR 0001](decisions/0001-modular-monolith.md).
 
-Issue #4 implements the [API foundation](api.md): a schema-independent `pg` connectivity adapter, validated config, health routes, safe errors/logging, and bounded API/worker lifecycle. The worker remains explicitly idle; ORM/domain persistence is #5 and later work.
+Issue #4 implements the [API foundation](api.md): a schema-independent `pg` connectivity adapter, validated config, health routes, safe errors/logging, and bounded API/worker lifecycle. The worker remains explicitly idle; The #5 Prisma client shares its bounded pool; domain services still arrive with later features.
 
 ## Identity and tenant authorization
 

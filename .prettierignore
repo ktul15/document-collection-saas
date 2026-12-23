@@ -7,3 +7,5 @@ document-collection-saas-spec.md
 AGENTS.md
 # Planning documents are maintained separately; format source and config here.
 docs/
+
+apps/api/src/generated/prisma/

@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 implements configuration, DB connectivity/readiness, safe middleware, and idle worker lifecycle, pending review/merge. No migrations, authentication, business workflows, or job processing exist yet. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 implements four-table identity/tenancy migrations and real schema verification, pending review/merge. Authentication endpoints, business workflows, and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
 
 ## Architecture baseline — issue #1
 
@@ -18,7 +18,7 @@
 | [x] | [#1 Architecture baseline](https://github.com/ktul15/document-collection-saas/issues/1) | Reviewed architecture/ADRs/checklist, valid links, explicit deferred scope, merged PR. |
 | [x] | [#2 TypeScript workspace](https://github.com/ktul15/document-collection-saas/issues/2) | Clean lockfile install; strict types, lint, and web/API builds pass. |
 | [x] | [#3 Local PostgreSQL](https://github.com/ktul15/document-collection-saas/issues/3) | Docker-free setup, authenticated SQL, restart persistence, safe environment configuration and guarded reset verified. |
-| [ ] | [#4 API/worker foundation](https://github.com/ktul15/document-collection-saas/issues/4) | Configuration/error/health checks; independent startup and graceful shutdown. No background processing claim. |
+| [x] | [#4 API/worker foundation](https://github.com/ktul15/document-collection-saas/issues/4) | Configuration/error/health checks; independent startup and graceful shutdown. No background processing claim. |
 | [ ] | [#5 Identity schema](https://github.com/ktul15/document-collection-saas/issues/5) | Fresh/repeat migration application; integrity and rollback tests against real PostgreSQL. |
 | [ ] | [#6 Owner registration](https://github.com/ktul15/document-collection-saas/issues/6) | Atomic user/organization/owner membership, password hashing, safe responses, validation and rollback tests. No session issued yet. |
 | [ ] | [#7 Web shell](https://github.com/ktul15/document-collection-saas/issues/7) | Real registration form states, keyboard/mobile checks, frontend checks; no fabricated authenticated dashboard. |
@@ -31,6 +31,8 @@ M1 closes only when the application starts/builds and meaningful tests run. Docu
 See the [local PostgreSQL guide](development/local-postgresql.md) and [issue #3 validation](planning/m1/validation-issue-3.md) for the setup evidence delivered in PR #19. Issue #4 review/merge status remains authoritative in GitHub.
 
 Issue #4 contracts and evidence are in the [API guide](api.md) and [validation record](planning/m1/validation-issue-4.md). GitHub remains authoritative for review/merge status.
+
+Issue #5 model/workflow/evidence are in [data-model.md](data-model.md), [Prisma setup](development/prisma.md), and [validation](planning/m1/validation-issue-5.md). These schema checks do not complete #6 registration or #8 API/browser orchestration.
 
 ## Deferred milestones
 

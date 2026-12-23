@@ -27,9 +27,18 @@
     "db:check": "node infra/postgres/local-db.js check",
     "db:status": "node infra/postgres/local-db.js status",
     "db:reset": "node infra/postgres/local-db.js reset",
-    "test:infra": "node --test infra/postgres/local-db.test.js",
+    "test:infra": "node --test infra/postgres/*.test.js",
     "worker": "npm run worker --workspace @document-collection/api",
-    "start:worker": "npm run start:worker --workspace @document-collection/api"
+    "start:worker": "npm run start:worker --workspace @document-collection/api",
+    "db:prepare-tests": "node infra/postgres/prisma.js prepare",
+    "prisma:generate": "node infra/postgres/prisma.js generate",
+    "prisma:validate": "node infra/postgres/prisma.js validate",
+    "prisma:format": "node infra/postgres/prisma.js format",
+    "prisma:deploy": "node infra/postgres/prisma.js deploy",
+    "prisma:status": "node infra/postgres/prisma.js status",
+    "prisma:new": "node infra/postgres/prisma.js new",
+    "test:integration": "node infra/postgres/prisma.js integration",
+    "postinstall": "npm run prisma:generate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -45,6 +54,16 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "fsevents": false
+    "fsevents": false,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
+    }
   }
 }

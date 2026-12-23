@@ -1,0 +1,454 @@
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
+import { assertNotSymlink, managedProject } from './local-db.js';
+
+const root = fileURLToPath(new URL('../../', import.meta.url)).replace(
+  /\/$/,
+  '',
+);
+const require = createRequire(
+  new URL('../../apps/api/package.json', import.meta.url),
+);
+const config = join(root, 'apps/api/prisma7.config.ts');
+const testName = 'document_collection_test';
+const shadowName = 'document_collection_shadow';
+const testRole = 'dcs_test';
+const marker = `document_collection_saas:${root}:verification`;
+const quote = (value) => `'${value.replaceAll("'", "''")}'`;
+class ToolingError extends Error {}
+
+export function assertIntegrationTarget(url, expected, mode) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new ToolingError('Refusing invalid integration database target.');
+  }
+  if (
+    mode === 'production' ||
+    url !== expected ||
+    parsed.protocol !== 'postgresql:' ||
+    parsed.hostname !== '127.0.0.1' ||
+    parsed.port !== '55432' ||
+    parsed.username !== testRole ||
+    parsed.pathname !== `/${testName}` ||
+    !parsed.password ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new ToolingError('Refusing non-project integration database target.');
+  }
+}
+
+function credentials(context) {
+  const path = join(context.localRoot, 'verification.json');
+  assertNotSymlink(path);
+  if (!existsSync(path))
+    throw new ToolingError('Run npm run db:prepare-tests first.');
+  let data;
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    throw new ToolingError('Invalid local verification metadata.');
+  }
+  if (
+    !data ||
+    data.format !== 1 ||
+    data.projectRoot !== context.projectRoot ||
+    !/^[a-f0-9]{48}$/.test(data.testPassword)
+  ) {
+    throw new ToolingError(
+      'Verification metadata does not belong to this checkout.',
+    );
+  }
+  return data;
+}
+
+export function verificationSettings() {
+  const context = managedProject();
+  const data = credentials(context);
+  for (const [name, owner] of [
+    [testName, testRole],
+    [shadowName, 'dcs_dev'],
+  ]) {
+    if (
+      context.sql(
+        `SELECT pg_get_userbyid(datdba),shobj_description(oid,'pg_database') FROM pg_database WHERE datname='${name}';`,
+      ) !== `${owner}|${marker}`
+    ) {
+      throw new ToolingError(
+        'Verification database ownership/marker no longer matches.',
+      );
+    }
+  }
+  return {
+    developmentUrl: `postgresql://dcs_dev:${context.developmentPassword}@127.0.0.1:55432/document_collection_dev`,
+    shadowUrl: `postgresql://dcs_dev:${context.developmentPassword}@127.0.0.1:55432/${shadowName}`,
+    testUrl: `postgresql://${testRole}:${data.testPassword}@127.0.0.1:55432/${testName}`,
+  };
+}
+
+function prepare() {
+  const context = managedProject();
+  const path = join(context.localRoot, 'verification.json');
+  assertNotSymlink(path);
+  if (!existsSync(path))
+    writeFileSync(
+      path,
+      JSON.stringify({
+        format: 1,
+        projectRoot: context.projectRoot,
+        testPassword: randomBytes(24).toString('hex'),
+      }),
+      { flag: 'wx', mode: 0o600 },
+    );
+  const data = credentials(context);
+  if (
+    context.sql(
+      `SELECT EXISTS(SELECT FROM pg_roles WHERE rolname = '${testRole}');`,
+    ) !== 't'
+  ) {
+    context.sql(
+      `CREATE ROLE ${testRole}; COMMENT ON ROLE ${testRole} IS ${quote(marker)};`,
+    );
+  }
+  if (
+    context.sql(
+      `SELECT shobj_description(oid,'pg_authid') FROM pg_roles WHERE rolname='${testRole}';`,
+    ) !== marker
+  ) {
+    throw new ToolingError(
+      'Existing verification role is unmarked; it was not changed.',
+    );
+  }
+  context.sql(
+    `ALTER ROLE ${testRole} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD ${quote(data.testPassword)};`,
+  );
+  if (
+    context.sql(
+      `SELECT count(*) FROM pg_auth_members WHERE member=(SELECT oid FROM pg_roles WHERE rolname='${testRole}');`,
+    ) !== '0'
+  ) {
+    throw new ToolingError(
+      'Verification role has unexpected role memberships.',
+    );
+  }
+  for (const [name, owner] of [
+    [testName, testRole],
+    [shadowName, 'dcs_dev'],
+  ]) {
+    if (
+      context.sql(
+        `SELECT EXISTS(SELECT FROM pg_database WHERE datname='${name}');`,
+      ) !== 't'
+    ) {
+      context.sql(`CREATE DATABASE ${name} OWNER ${owner};`);
+      context.sql(`COMMENT ON DATABASE ${name} IS ${quote(marker)};`);
+    }
+    if (
+      context.sql(
+        `SELECT pg_get_userbyid(datdba),shobj_description(oid,'pg_database') FROM pg_database WHERE datname='${name}';`,
+      ) !== `${owner}|${marker}`
+    ) {
+      throw new ToolingError(
+        'Existing verification database has unexpected ownership/marker; no reset performed.',
+      );
+    }
+    context.sql(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC;`);
+  }
+  const settings = verificationSettings();
+  const file = join(context.localRoot, 'prisma.env');
+  assertNotSymlink(file);
+  writeFileSync(
+    file,
+    `DATABASE_URL=${settings.developmentUrl}\nSHADOW_DATABASE_URL=${settings.shadowUrl}\nTEST_DATABASE_URL=${settings.testUrl}\n`,
+    { mode: 0o600 },
+  );
+  console.info(
+    'Prepared marked test/shadow databases and private .local/postgres/prisma.env; development data was not reset.',
+  );
+}
+
+function safeOutput(value, secrets) {
+  let output = value;
+  for (const secret of secrets)
+    if (secret) output = output.replaceAll(secret, '[REDACTED]');
+  return output;
+}
+
+function runCli(args, environment = {}, secrets = []) {
+  const cli = join(
+    dirname(require.resolve('prisma/package.json')),
+    'build/index.js',
+  );
+  const result = spawnSync(
+    process.execPath,
+    [cli, ...args, '--config', config],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 120000,
+      maxBuffer: 4 * 1024 * 1024,
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(([key]) => !key.startsWith('PG')),
+        ),
+        ...environment,
+      },
+    },
+  );
+  let fileValues = {};
+  try {
+    fileValues = parseEnv(readFileSync(join(root, '.env'), 'utf8'));
+  } catch {
+    /* Config handles file failures safely. */
+  }
+  const sensitive = [...secrets];
+  for (const values of [fileValues, process.env, environment]) {
+    for (const key of [
+      'DATABASE_URL',
+      'TEST_DATABASE_URL',
+      'SHADOW_DATABASE_URL',
+    ]) {
+      const value = values[key];
+      if (value) {
+        sensitive.push(value);
+        try {
+          const password = decodeURIComponent(new URL(value).password);
+          if (password) sensitive.push(password);
+        } catch {
+          /* Invalid URLs are redacted in full. */
+        }
+      }
+    }
+  }
+  const output = safeOutput(
+    `${result.stdout ?? ''}${result.stderr ?? ''}`,
+    sensitive,
+  );
+  if (result.error || result.status !== 0) {
+    console.error(output);
+    throw new ToolingError('Prisma command failed.');
+  }
+  return args[0] === 'migrate' && args[1] === 'diff'
+    ? safeOutput(result.stdout, sensitive)
+    : output;
+}
+
+function localSettings() {
+  const context = managedProject();
+  const settings = verificationSettings();
+  const values = parseEnv(readFileSync(join(root, '.env'), 'utf8'));
+  const requested = process.env.DATABASE_URL ?? values.DATABASE_URL;
+  if (requested !== settings.developmentUrl)
+    throw new ToolingError(
+      'Local Prisma commands require the managed development database URL.',
+    );
+  if (
+    process.env.SHADOW_DATABASE_URL &&
+    process.env.SHADOW_DATABASE_URL !== settings.shadowUrl
+  )
+    throw new ToolingError('Refusing a foreign shadow database.');
+  return {
+    context,
+    settings,
+    secrets: [context.developmentPassword, credentials(context).testPassword],
+  };
+}
+
+async function integration() {
+  if (process.env.NODE_ENV === 'production')
+    throw new ToolingError(
+      'Integration setup is forbidden in production mode.',
+    );
+  const context = managedProject();
+  const settings = verificationSettings();
+  assertIntegrationTarget(
+    process.env.TEST_DATABASE_URL ?? settings.testUrl,
+    settings.testUrl,
+    process.env.NODE_ENV,
+  );
+  if (process.env.DATABASE_URL && process.env.DATABASE_URL !== settings.testUrl)
+    throw new ToolingError(
+      'Do not supply an application DATABASE_URL to integration setup.',
+    );
+  const { Pool } = require('pg');
+  const pool = new Pool({
+    connectionString: settings.testUrl,
+    max: 1,
+    connectionTimeoutMillis: 1000,
+    query_timeout: 2000,
+    statement_timeout: 2000,
+    options: '',
+  });
+  pool.on('error', () => undefined);
+  const secrets = [
+    context.developmentPassword,
+    credentials(context).testPassword,
+  ];
+  let client;
+  let locked = false;
+  try {
+    client = await pool.connect();
+    const identity = await client.query(
+      "SELECT current_database() AS db,current_user AS role,shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=current_database()",
+    );
+    const row = identity.rows[0];
+    if (
+      row?.db !== testName ||
+      row?.role !== testRole ||
+      row?.marker !== marker
+    )
+      throw new ToolingError('Integration database identity mismatch.');
+    locked = Boolean(
+      (await client.query('SELECT pg_try_advisory_lock(687450005) AS locked'))
+        .rows[0]?.locked,
+    );
+    if (!locked)
+      throw new ToolingError('Another integration run owns the test database.');
+    // Only the verified, separately owned test database is reset. Never the dev/shadow DB.
+    await client.query(
+      'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
+    );
+    const env = {
+      DATABASE_URL: settings.testUrl,
+      TEST_DATABASE_URL: settings.testUrl,
+      NODE_ENV: 'test',
+      SHADOW_DATABASE_URL: settings.shadowUrl,
+    };
+    console.info(runCli(['migrate', 'deploy'], env, secrets));
+    const before = JSON.stringify(
+      (
+        await client.query(
+          'SELECT migration_name,checksum,finished_at FROM _prisma_migrations ORDER BY migration_name',
+        )
+      ).rows,
+    );
+    console.info(runCli(['migrate', 'deploy'], env, secrets));
+    const after = JSON.stringify(
+      (
+        await client.query(
+          'SELECT migration_name,checksum,finished_at FROM _prisma_migrations ORDER BY migration_name',
+        )
+      ).rows,
+    );
+    if (before !== after)
+      throw new ToolingError('Migration reapplication changed history.');
+    const cli = join(
+      dirname(require.resolve('vitest/package.json')),
+      'vitest.mjs',
+    );
+    const result = spawnSync(
+      process.execPath,
+      [cli, 'run', '--config', 'vitest.integration.config.ts'],
+      {
+        cwd: join(root, 'apps/api'),
+        env: { ...process.env, ...env },
+        encoding: 'utf8',
+        timeout: 120000,
+        maxBuffer: 4 * 1024 * 1024,
+      },
+    );
+    const output = safeOutput(
+      `${result.stdout ?? ''}${result.stderr ?? ''}`,
+      secrets,
+    );
+    console.info(output);
+    if (result.error || result.status !== 0)
+      throw new ToolingError('PostgreSQL integration tests failed.');
+  } finally {
+    if (client) {
+      if (locked)
+        await client
+          .query('SELECT pg_advisory_unlock(687450005)')
+          .catch(() => undefined);
+      client.release();
+    }
+    await pool.end();
+  }
+}
+
+export async function main(args) {
+  const [command, ...rest] = args;
+  if (command === 'integration') {
+    if (rest.length)
+      throw new ToolingError(
+        'Integration targets cannot be overridden by arguments.',
+      );
+    return integration();
+  }
+  if (command === 'prepare') {
+    if (rest.length) throw new ToolingError('Unexpected arguments.');
+    return prepare();
+  }
+  if (['generate', 'validate', 'format', 'diff-initial'].includes(command)) {
+    if (rest.length) throw new ToolingError('Unexpected arguments.');
+    const cliArgs =
+      command === 'diff-initial'
+        ? [
+            'migrate',
+            'diff',
+            '--from-empty',
+            '--to-schema',
+            join(root, 'apps/api/prisma/schema.prisma'),
+            '--script',
+          ]
+        : [command];
+    console.info(runCli(cliArgs));
+    return;
+  }
+  const { settings, secrets } = localSettings();
+  if (command === 'deploy' || command === 'status') {
+    if (rest.length) throw new ToolingError('Unexpected arguments.');
+    console.info(
+      runCli(
+        ['migrate', command],
+        {
+          DATABASE_URL: settings.developmentUrl,
+          SHADOW_DATABASE_URL: settings.shadowUrl,
+        },
+        secrets,
+      ),
+    );
+    return;
+  }
+  if (
+    command === 'new' &&
+    rest.length === 1 &&
+    /^[a-z][a-z0-9_]{0,63}$/.test(rest[0])
+  ) {
+    console.info(
+      runCli(
+        ['migrate', 'dev', '--create-only', '--name', rest[0]],
+        {
+          DATABASE_URL: settings.developmentUrl,
+          SHADOW_DATABASE_URL: settings.shadowUrl,
+        },
+        secrets,
+      ),
+    );
+    return;
+  }
+  throw new ToolingError(
+    'Use prepare, generate, validate, format, deploy, status, new <name>, diff-initial, or integration.',
+  );
+}
+
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(
+      error instanceof ToolingError
+        ? error.message
+        : 'Local Prisma operation failed; verify the managed cluster and prerequisites.',
+    );
+    process.exitCode = 1;
+  });
+}

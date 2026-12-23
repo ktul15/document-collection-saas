@@ -2,7 +2,7 @@
 
 A multi-tenant document collection and review application for small bookkeeping and accounting firms.
 
-**Status:** Web/API scaffold and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Authentication, Prisma schema, business workflows, and job processing remain unimplemented.
+**Status:** Web/API scaffold and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Issue #5 adds identity/tenancy schema, reviewed Prisma migrations, and guarded PostgreSQL tests. Authentication endpoints, business workflows, and job processing remain unimplemented.
 
 ## Requirements and setup
 
@@ -14,6 +14,8 @@ nvm use
 npm install --global npm@11.19.0
 npm ci
 npm run db:setup
+npm run db:prepare-tests
+npm run prisma:deploy
 npm run dev
 ```
 
@@ -24,33 +26,36 @@ The root command runs both applications and terminates the companion process if 
 
 API and worker entry points read the root `.env`; explicit process variables take precedence. `db:setup` creates ignored local credentials if `.env` is absent and preserves existing files. Invalid required configuration fails startup. With valid config but PostgreSQL unavailable, the API stays live and returns readiness 503; the worker fails its initial DB check and exits 1.
 
-See [local PostgreSQL setup](docs/development/local-postgresql.md) for native prerequisites and guarded reset, and the [API foundation guide](docs/api.md) for configuration, health/error contracts, logging, and shutdown. Docker/Compose is deferred. SMTP/durable email processing belongs to M2; private storage to M4.
+See [local PostgreSQL setup](docs/development/local-postgresql.md) for native prerequisites and guarded reset, and the [API foundation guide](docs/api.md) for configuration, health/error contracts, logging, and shutdown. See [Prisma/migration workflows](docs/development/prisma.md) for code generation, schema ownership, and destructive test-database boundaries. Docker/Compose is deferred. SMTP/durable email processing belongs to M2; private storage to M4.
 
 ## Development commands
 
 Run from the repository root:
 
-| Command                                                | Purpose                                                                           |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `npm run dev`                                          | Start Vite and the API TypeScript runner together.                                |
-| `npm run build`                                        | Type-check/build web assets and compile API source.                               |
-| `npm run lint`                                         | Lint both workspaces and root JavaScript configuration; warnings fail.            |
-| `npm run typecheck`                                    | Check web/browser, Vite/Node configuration, API, and test types without emitting. |
-| `npm test`                                             | Run infrastructure safety tests and API smoke tests once; failures propagate.     |
-| `npm run worker`                                       | Start the separate TypeScript worker; DB startup check, then idle with no jobs.   |
-| `npm run start:worker`                                 | Start the compiled worker after building.                                         |
-| `npm run format`                                       | Format source, configuration, and README with Prettier.                           |
-| `npm run format:check`                                 | Check formatting without changing files.                                          |
-| `npm run start --workspace @document-collection/api`   | Start compiled API after a build.                                                 |
-| `npm run preview --workspace @document-collection/web` | Preview built web assets on `127.0.0.1:4173`.                                     |
+| Command                                                | Purpose                                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `npm run dev`                                          | Start Vite and the API TypeScript runner together.                                   |
+| `npm run build`                                        | Type-check/build web assets and compile API source.                                  |
+| `npm run lint`                                         | Lint both workspaces and root JavaScript configuration; warnings fail.               |
+| `npm run typecheck`                                    | Check web/browser, Vite/Node configuration, API, and test types without emitting.    |
+| `npm test`                                             | Run infrastructure safety tests and API smoke tests once; failures propagate.        |
+| `npm run prisma:generate`                              | Regenerate ignored typed Prisma client without connecting to PostgreSQL.             |
+| `npm run prisma:deploy` / `prisma:status`              | Apply/check reviewed migrations on the guarded local development target.             |
+| `npm run test:integration`                             | Reset only the marked test schema, apply migrations, and run real PostgreSQL checks. |
+| `npm run worker`                                       | Start the separate TypeScript worker; DB startup check, then idle with no jobs.      |
+| `npm run start:worker`                                 | Start the compiled worker after building.                                            |
+| `npm run format`                                       | Format source, configuration, and README with Prettier.                              |
+| `npm run format:check`                                 | Check formatting without changing files.                                             |
+| `npm run start --workspace @document-collection/api`   | Start compiled API after a build.                                                    |
+| `npm run preview --workspace @document-collection/web` | Preview built web assets on `127.0.0.1:4173`.                                        |
 
-The root `test` script runs infrastructure safety tests and API configuration/middleware/pool/shutdown tests. They do not require a running PostgreSQL instance. Use `npm run test:infra` for just the local database helper guards and `npm run db:check` for real database readiness/authentication. No frontend tests, database integration suite, or browser acceptance suite exists yet. Add relevant tests alongside features; #8 supplies shared database isolation and browser smoke infrastructure.
+The root `test` script runs infrastructure safety tests and API configuration/middleware/pool/shutdown tests. They do not require a running PostgreSQL instance. Use `npm run test:infra` for just the local database helper guards and `npm run db:check` for real database readiness/authentication. A separate guarded PostgreSQL schema integration suite now runs with `npm run test:integration`; it resets only its marked test schema. No frontend/browser suite or full API integration framework exists yet. Add relevant tests alongside features; #8 supplies shared database isolation and browser smoke infrastructure.
 
-Use `npm run dev --workspace @document-collection/web` or `npm run dev --workspace @document-collection/api` to run one application. Run `npm run worker` in a separate terminal; root `dev` deliberately starts only web/API. API and worker both handle Ctrl+C/SIGTERM with bounded cleanup. The root lockfile owns dependency resolution for both workspaces. Dependencies are saved exactly; TypeScript 6.0.3 is selected because the pinned TypeScript ESLint parser supports versions below 6.1. Registry peer compatibility and actual build/type/lint checks determine upgrades.
+Use `npm run dev --workspace @document-collection/web` or `npm run dev --workspace @document-collection/api` to run one application. Run `npm run worker` in a separate terminal; root `dev` deliberately starts only web/API. API and worker both handle Ctrl+C/SIGTERM with bounded cleanup. The root lockfile owns dependency resolution for both workspaces; clean installs generate the ignored Prisma client without a database connection. Dependencies are saved exactly; TypeScript 6.0.3 is selected because the pinned TypeScript ESLint parser supports versions below 6.1. Registry peer compatibility and actual build/type/lint checks determine upgrades.
 
 Prettier excludes the existing specification, AGENTS.md, planning/architecture documents, lockfile, and generated output to keep source formatting changes separate from documentation. ESLint uses typed rules and distinct browser/Node globals. No shared workspace is created until code genuinely needs sharing. The pinned npm install policy permits esbuild 0.28.2's install script and skips the unused optional fsevents install script.
 
-See validation records for [#2 scaffolding](docs/planning/m1/validation-issue-2.md), [#3 PostgreSQL](docs/planning/m1/validation-issue-3.md), and [#4 API/worker](docs/planning/m1/validation-issue-4.md) for executed checks and limitations.
+See validation records for [#2 scaffolding](docs/planning/m1/validation-issue-2.md), [#3 PostgreSQL](docs/planning/m1/validation-issue-3.md), [#4 API/worker](docs/planning/m1/validation-issue-4.md), and [#5 schema/migrations](docs/planning/m1/validation-issue-5.md) for executed checks and limitations.
 
 ## Repository structure
 
@@ -60,11 +65,13 @@ apps/api/src/      App/server, config, middleware, health, DB adapter, and idle 
 apps/api/tests/    Config, health/error, pool, import, and shutdown tests
 ```
 
-The API uses native ESM with NodeNext TypeScript resolution and `.js` import specifiers; its production build excludes tests. Vite handles browser bundling. The native/local PostgreSQL lifecycle helper now lives in `infra/postgres/`. Prisma/schema integration, private S3-compatible development storage, a local SMTP sink, and actual worker job processing remain planned. Service setup is staged by milestone; see [ADR 0005](docs/decisions/0005-defer-docker.md).
+The API uses native ESM with NodeNext TypeScript resolution and `.js` import specifiers; its production build excludes tests. Vite handles browser bundling. The native/local PostgreSQL lifecycle helper now lives in `infra/postgres/`. The Prisma client shares the runtime PostgreSQL pool; the [data model](docs/data-model.md) describes four initial tables and deferred constraints. Private object storage, SMTP, authentication, and actual job processing remain planned. Service setup is staged by milestone; see [ADR 0005](docs/decisions/0005-defer-docker.md).
 
 ## Project documentation
 
 - [Product and engineering specification](document-collection-saas-spec.md)
+- [Identity/tenancy data model](docs/data-model.md)
+- [Prisma/migration workflow](docs/development/prisma.md)
 - [API foundation](docs/api.md)
 - [Architecture baseline](docs/architecture.md)
 - [Local PostgreSQL setup](docs/development/local-postgresql.md)

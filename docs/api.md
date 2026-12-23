@@ -1,6 +1,6 @@
 # API foundation
 
-Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. No authentication, organization routes, business workflows, sessions, Prisma schema, or jobs are implemented. Paths below use the `/api/v1` prefix from specification section 11.
+Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. No authentication, organization routes, business workflows, session endpoints, or jobs are implemented. Paths below use the `/api/v1` prefix from specification section 11.
 
 ## Health contract
 
@@ -65,7 +65,7 @@ The local generated `.env` can keep only `NODE_ENV` and `DATABASE_URL`; other se
 
 A lazy `pg` pool performs schema-independent readiness checks, with at most two clients per process, finite connection/query timeouts, a safe idle-error listener, and an idempotent close method. Concurrent readiness calls share only an in-flight probe; successful results are not cached. Inherited libpq options do not set SQL options. Pool/connection errors are mapped to fixed messages.
 
-The `Database` check/close interface isolates this foundation from Prisma models/migrations in #5. That issue must reuse/replace the adapter deliberately and retain timeout and shutdown ownership; no schema or migration is needed to report connectivity here. M1 uses the native local database from #3; Docker remains deferred.
+The `Database` check/close interface remains the HTTP dependency. Issue #5 extends the factory with a typed Prisma `.client` using the same bounded pool; disconnect runs before owned pool closure, including cleanup after disconnect failure. Migrations are explicit and connectivity readiness still does not require schema queries. See the [persistence workflow](development/prisma.md). M1 uses the native local database from #3; Docker remains deferred.
 
 Start the independent worker with `npm run worker`, or after building with `npm run start:worker`. It validates configuration, checks database connectivity, then logs `worker.idle`. A keepalive timer retains the idle process but performs no scans, retries, emails, or jobs. If initial DB connectivity fails, it logs a safe startup failure, closes resources, and exits 1. Signals are handled during the startup probe as well as idle state. The worker exposes no HTTP listener and does not continuously report database readiness after startup.
 
@@ -75,4 +75,4 @@ M2 implements durable invitation/reset delivery; M5 extends it for recurrence/re
 
 SIGINT/SIGTERM mark shutdown once. The API drains accepted HTTP requests before closing its database pool; the worker clears its keepalive and closes its pool. Cleanup completion removes signal handlers. Deadline expiry force-closes HTTP sockets and exits 1; cleanup errors also fail closed rather than leaving resources alive indefinitely. Success exits naturally after cleanup. The HTTP server additionally uses finite headers/request/keepalive timeouts.
 
-Run `npm test` for deterministic infrastructure/config/middleware/pool/shutdown tests without requiring PostgreSQL. Mock adapters in these tests are not evidence of real DB health. See the [issue #4 validation record](planning/m1/validation-issue-4.md) for actual development/compiled process checks against local PostgreSQL, unavailable/stalled endpoints, startup cancellation, and shutdown deadlines. No browser, session, application schema, or business-workflow acceptance is implied.
+Run `npm test` for deterministic infrastructure/config/middleware/pool/shutdown tests without requiring PostgreSQL. Mock adapters in these tests are not evidence of real DB health. See the [issue #4 validation record](planning/m1/validation-issue-4.md) for actual development/compiled process checks against local PostgreSQL, unavailable/stalled endpoints, startup cancellation, and shutdown deadlines. Issue #5 adds a separate real schema integration command; no browser, session, or business-workflow acceptance is implied.
