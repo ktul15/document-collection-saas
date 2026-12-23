@@ -32,11 +32,15 @@ export default defineConfig([
     },
   },
   {
-    files: ['apps/api/**/*.ts', 'apps/web/vite.config.ts'],
+    files: [
+      'apps/api/**/*.ts',
+      'apps/web/vite.config.ts',
+      'apps/web/vitest.config.ts',
+    ],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['apps/web/src/**/*.{ts,tsx}'],
+    files: ['apps/web/{src,tests}/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
     languageOptions: { globals: globals.browser },
   },
