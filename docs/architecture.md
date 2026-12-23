@@ -1,21 +1,21 @@
 # Architecture baseline
 
-**Status:** Design baseline for [issue #1](https://github.com/ktul15/document-collection-saas/issues/1). Issue #2 introduces web/API scaffolding and initial API smoke tests. Issue #3 adds an isolated native/local PostgreSQL cluster and lifecycle helper; issue #4 adds configuration, DB readiness, middleware, and idle worker startup. Issue #5 adds four-table identity/tenancy migrations and a shared-pool Prisma client. Authentication endpoints, business workflows, and real job processing remain unimplemented. Except for that scaffold, the following describes intended behavior, not verified runtime capabilities.
+**Status:** M1 implements the npm workspace, native PostgreSQL lifecycle, four-table identity schema, API configuration/health/errors, atomic owner registration, responsive public shell, idle worker and database/browser/CI checks. The remaining session, authorization, document, storage, email and job-processing responsibilities below are design targets, not implemented capabilities. [Issue #10 evidence](planning/m1/validation-issue-10.md) records clean-setup verification.
 
 The [product specification](../document-collection-saas-spec.md), especially sections 1, 4, 9, 10, and 17, defines the requirements. The [implementation checklist](implementation-checklist.md) tracks delivery. The root lockfile and manifests pin the scaffold toolchain/dependencies; see README for setup and the validated versions. This architecture document makes no broader compatibility claims.
 
-## Runtime boundaries
+## Runtime boundaries and target responsibilities
 
-Use a modular monolith with a browser application and two backend processes from one API workspace: Express handles HTTP, and a separate Node worker handles durable background work. Both backend processes share domain services and PostgreSQL persistence; neither requires internal HTTP calls to the other.
+Use a modular monolith with a browser application and two backend processes from one API workspace: Express currently handles health and public registration; the separate Node worker currently checks PostgreSQL and stays idle. Durable background work is a later implementation. Both backend processes share domain services and PostgreSQL persistence; neither requires internal HTTP calls to the other.
 
 ```mermaid
 flowchart LR
     Browser[React browser app] -->|HTTPS /api/v1| API[Express API]
     API --> DB[(PostgreSQL)]
-    API --> Storage[Private S3-compatible storage]
+    API -.-> Storage[Private storage - M4]
     Worker[Node worker] --> DB
-    Worker --> Mail[SMTP transport]
-    Worker -->|Orphan reconciliation when implemented| Storage
+    Worker -.-> Mail[SMTP transport - M2]
+    Worker -.->|Orphan reconciliation when implemented| Storage
 ```
 
 | Boundary | Responsibility |
@@ -31,23 +31,23 @@ Docker/Compose is deferred by user decision. M1 issue #3 provides native/local P
 
 ## Workspace and module organization
 
-Use npm workspaces and strict TypeScript. Planned paths:
+Use npm workspaces and strict TypeScript. Current source areas and the deliberately deferred shared package:
 
 ```text
 apps/web/src/           app/, features/, components/, api/
 apps/api/src/           modules/, middleware/, infrastructure/, worker/, config/
 apps/api/prisma/        schema.prisma and reviewed migrations/
-packages/shared/       DTOs/validation only when actually shared
+packages/shared/       not created; add only when code is actually shared
 infra/                 local infrastructure support
 ```
 
-Web/API scaffold source now exists; feature directories, Prisma files, shared packages, and infrastructure configuration will arrive as needed in later issues. Keep routes thin: validated transport input → authorization → domain/service function → explicit data access. Organize backend modules around auth, organizations, clients, templates, requests, submissions, recurrence, notifications, and audit as they are introduced. Worker entry points call the same applicable domain rules. Avoid unused shared packages, generic repositories, microservices, and event buses. See [ADR 0001](decisions/0001-modular-monolith.md).
+Web routing/form modules, API auth service/data access, Prisma migrations and native infrastructure helpers exist. Additional domain modules arrive with their features. Keep routes thin: validated transport input → authorization → domain/service function → explicit data access. Organize backend modules around auth, organizations, clients, templates, requests, submissions, recurrence, notifications, and audit as they are introduced. Worker entry points call the same applicable domain rules. Avoid unused shared packages, generic repositories, microservices, and event buses. See [ADR 0001](decisions/0001-modular-monolith.md).
 
-Issue #4 implements the [API foundation](api.md): a schema-independent `pg` connectivity adapter, validated config, health routes, safe errors/logging, and bounded API/worker lifecycle. The worker remains explicitly idle; The #5 Prisma client shares its bounded pool; domain services still arrive with later features.
+Issue #4 implements the [API foundation](api.md): a schema-independent `pg` connectivity adapter, validated config, health routes, safe errors/logging, and bounded API/worker lifecycle. The worker remains explicitly idle. The #5 Prisma client shares its bounded pool, and #6 implements the registration service/transaction.
 
 ## Identity and tenant authorization
 
-A user is global; a membership connects that user to one organization with an owner, staff, or client role. Users may belong to multiple organizations, with at most one membership per user/organization under the specified unique constraint. A client-role membership must reference that organization's client record.
+A user is global; a membership connects that user to one organization. M1 supports OWNER/STAFF roles; M2 adds CLIENT together with its required same-organization client relation. Users may belong to multiple organizations, with at most one membership per user/organization under the specified unique constraint. A client-role membership must reference that organization's client record.
 
 For each protected request, the intended sequence is:
 
@@ -67,7 +67,7 @@ The full target logical model remains specification section 10: users, organizat
 
 Critical transitions use transactions. Owner registration creates user, organization, and owner membership atomically. Later upload/review/cancel paths lock the common request row in a consistent order and validate current state; approval and request completion commit together. Template items are snapshotted into immutable request definitions; submission file versions remain immutable.
 
-Database constraints prevent duplicate occurrence/event keys. Workers use short job-claim transactions with row locks, leases, and claim tokens; external email and storage I/O remain outside retriable transactions. Email remains best-effort at-least-once. Storage/DB failures need compensation or recorded orphan reconciliation, not claims of a distributed transaction. Expiry checks are explicit; indexed worker cleanup removes expired rows later.
+Later migrations must add constraints that prevent duplicate occurrence/event keys. Workers use short job-claim transactions with row locks, leases, and claim tokens; external email and storage I/O remain outside retriable transactions. Email remains best-effort at-least-once. Storage/DB failures need compensation or recorded orphan reconciliation, not claims of a distributed transaction. Expiry checks are explicit; indexed worker cleanup removes expired rows later.
 
 ## M1 boundary and validation
 
@@ -75,4 +75,4 @@ M1 creates the workspace, native/local PostgreSQL setup, initial identity schema
 
 M2 delivers session lifecycle, current-user workspaces, roles, invitations, client management, and tenant-isolation tests. Invitation and configured password-reset flows also introduce a minimal durable notification queue and SMTP worker delivery: enqueue with the relevant database change, claim with leases/tokens, send outside the transaction, retry transient failures with bounded backoff, and recover expired claims. Validate token expiry/revocation and recipient eligibility before sending; never log token-bearing content. Use the native/local sink tracked in [M2 issue #16](https://github.com/ktul15/document-collection-saas/issues/16). Later features extend this foundation with their required event types; M5 adds recurring scans, reminder scheduling/eligibility, and operational visibility. Email remains asynchronous and best-effort at-least-once from M2 onward. M3–M6 deliver request workflows, private uploads/review, recurring work, and final acceptance/hardening as detailed in the checklist. Authentication protects business routes before those routes are exposed; placeholders must not imply usable protected functionality.
 
-Issue #1 validated design consistency and local documentation links; issue #2 adds build, type, lint, formatting, and basic API smoke validation. Later tasks run Vitest unit tests, Supertest integration tests against an isolated migrated PostgreSQL database, and Playwright browser tests. The M1 exit gate requires a runnable build and meaningful tests; documenting these plans does not satisfy that gate. Use synthetic organizations/documents only and report unavailable checks honestly.
+Current validation includes strict lint/type/build checks, configuration/HTTP/pool/shutdown tests, real PostgreSQL constraints/registration/rollback/concurrency tests and actual Chromium registration. CI verifies those paths on Ubuntu with native PostgreSQL; local verification also covers macOS. These are M1 evidence, not session/tenant/business lifecycle acceptance. The [test guide](testing/README.md), [CI guide](ci/README.md), [M1 handoff evidence](planning/m1/validation-issue-10.md) and [M2 handoff](planning/m2/handoff.md) separate delivered behavior from future requirements. Use synthetic organizations/documents only.

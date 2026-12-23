@@ -1,109 +1,137 @@
 # Document Collection SaaS
 
-A multi-tenant document collection and review application for small bookkeeping and accounting firms.
+A document collection and review application for bookkeeping firms and their clients. The runnable **M1 foundation is on `dev`**: responsive public pages, owner registration, PostgreSQL persistence, an independent idle worker, and real database/browser tests. M1 handoff verification is recorded in [issue #10 evidence](docs/planning/m1/validation-issue-10.md).
 
-**Status:** Responsive web shell and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Issue #5 adds identity/tenancy schema, reviewed Prisma migrations, and guarded PostgreSQL tests. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds a responsive owner-registration form and public/layout-preview routes. Issue #8 adds repeatable PostgreSQL testing and an automated Chromium registration smoke. Issue #9 adds baseline GitHub Actions checks, verified on Ubuntu 24.04 with native PostgreSQL and Chromium. Login/logout, business workflows, and job processing remain unimplemented.
+Owner registration creates a user, organization, and owner membership atomically with Argon2id password hashing. It **does not sign you in**. Login/logout, invitations, client management, document workflows, email delivery, and background processing remain future work. Staff/client pages are labeled layout previews with no authenticated data. This is not a production-ready financial document service.
 
-## Requirements and setup
+## Prerequisites
 
-Use **Node 24.21.0** (`.nvmrc`), **npm 11.19.0** (`packageManager`), and native PostgreSQL 18 tools as described in the [local database guide](docs/development/local-postgresql.md). Other Node majors are intentionally unsupported until verified. With nvm and the PostgreSQL tools available:
+- Node **24.21.0** (`.nvmrc`) and npm **11.19.0** (`packageManager`). With an existing nvm installation, use `nvm install`, `nvm use`, then `npm install --global npm@11.19.0`.
+- Native PostgreSQL **18.x** tools: `postgres`, `initdb`, `pg_ctl`, `psql`, and `pg_isready`. See the [database guide](docs/development/local-postgresql.md) for installation and isolation boundaries. Docker/Compose is deferred.
+- Free local ports: **55432** (marked PostgreSQL cluster), **3001** (API), and **5173** (web). Browser tests separately require **4318/4178**. An occupied port fails instead of selecting another port or stopping an unrelated service.
+
+Validated on macOS arm64/PostgreSQL 18.1 and Ubuntu 24.04 CI/PostgreSQL 18.7. Other Node majors, Windows orchestration, and other platforms are not validated. SMTP is introduced with M2; private object storage with M4. Neither is required for M1.
+
+## Clean setup
+
+Start from the current implementation branch:
 
 ```sh
-nvm install
-nvm use
-npm install --global npm@11.19.0
+git clone --branch dev https://github.com/ktul15/document-collection-saas.git
+cd document-collection-saas
+node --version  # v24.21.0
+npm --version   # 11.19.0
 npm ci
+```
+
+`npm ci` generates the ignored Prisma client without connecting to PostgreSQL. If your PostgreSQL 18 binaries are not discoverable through `pg_config`, select their directory before setup. For example, with the matching Postgres.app version installed on macOS:
+
+```sh
+export PG_BIN="/Applications/Postgres.app/Contents/Versions/18/bin"
+```
+
+On the documented Ubuntu CI installation, that directory is `/usr/lib/postgresql/18/bin`. Then run:
+
+```sh
 npm run db:setup
 npm run db:prepare-tests
+npm run db:check
 npm run prisma:deploy
+npm run prisma:status
 npm run dev
 ```
 
-The root command runs both applications and terminates the companion process if either exits. Vite reloads frontend edits; restart the command after API edits. The API runner deliberately exits on startup errors so the root command can fail promptly. Press Ctrl+C to stop both. Ports are fixed during scaffolding: a port conflict fails startup instead of silently selecting another port.
+Setup initializes only the checkout-marked cluster and generates ignored private credentials plus root `.env` if absent. **Do not copy `.env.example` over the generated file**; it contains unusable placeholders. Existing `.env` files are preserved and may require deliberate reconciliation with the generated local connection settings. Never print or commit actual URLs/passfiles. Explicit process variables override `.env`; avoid exporting a development DATABASE_URL into test commands. See [Prisma setup](docs/development/prisma.md).
 
-- Web: <http://127.0.0.1:5173> — a development placeholder page.
-- API: <http://127.0.0.1:3001/api/v1/health/live> — process liveness; `/api/v1/health/ready` checks PostgreSQL. Business routes, including `/api/v1/auth/register`, still return safe JSON 404 errors.
+The root development command starts both applications. Frontend edits reload; API edits require restarting. If either process exits, its companion stops.
 
-API and worker entry points read the root `.env`; explicit process variables take precedence. `db:setup` creates ignored local credentials if `.env` is absent and preserves existing files. Invalid required configuration fails startup. With valid config but PostgreSQL unavailable, the API stays live and returns readiness 503; the worker fails its initial DB check and exits 1.
+- Web: <http://127.0.0.1:5173> — landing page; `/register` submits to the real backend.
+- API: <http://127.0.0.1:3001/api/v1/health/live> — liveness; `/api/v1/health/ready` checks database connectivity.
+- Registration: `POST /api/v1/auth/register` — safe `201` creation data, `422` validation, `409` duplicate email, and documented rate limits/errors. See [API contract](docs/api.md).
 
-See [local PostgreSQL setup](docs/development/local-postgresql.md) for native prerequisites and guarded reset, and the [API foundation guide](docs/api.md) for configuration, health/error contracts, logging, and shutdown. See [Prisma/migration workflows](docs/development/prisma.md) for code generation, schema ownership, and destructive test-database boundaries. Docker/Compose is deferred. SMTP/durable email processing belongs to M2; private storage to M4.
+Use synthetic owner/organization details and `example.test` addresses for local checks. Successful manual registrations persist in the local development database. No session or email is created. Clients will join by invitation, not public registration.
 
-## Development commands
+## Worker, restart, and shutdown
 
-Run from the repository root:
+In a separate terminal, `npm run worker` checks PostgreSQL and reports `worker.idle`; it performs no jobs, scans, or email delivery. The root dev command does not start the worker.
 
-| Command                                                | Purpose                                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `npm run dev`                                          | Start Vite and the API TypeScript runner together.                                   |
-| `npm run build`                                        | Type-check/build web assets and compile API source.                                  |
-| `npm run lint`                                         | Lint both workspaces and root JavaScript configuration; warnings fail.               |
-| `npm run typecheck`                                    | Check web/browser, Vite/Node configuration, API, and test types without emitting.    |
-| `npm test`                                             | Run deterministic suites followed by guarded PostgreSQL integration tests.           |
-| `npm run prisma:generate`                              | Regenerate ignored typed Prisma client without connecting to PostgreSQL.             |
-| `npm run prisma:deploy` / `prisma:status`              | Apply/check reviewed migrations on the guarded local development target.             |
-| `npm run test:integration`                             | Reset only the marked test schema, apply migrations, and run real PostgreSQL checks. |
-| `npm run worker`                                       | Start the separate TypeScript worker; DB startup check, then idle with no jobs.      |
-| `npm run start:worker`                                 | Start the compiled worker after building.                                            |
-| `npm run format`                                       | Format source, configuration, and README with Prettier.                              |
-| `npm run format:check`                                 | Check formatting without changing files.                                             |
-| `npm run start --workspace @document-collection/api`   | Start compiled API after a build.                                                    |
-| `npm run preview --workspace @document-collection/web` | Preview built web assets on `127.0.0.1:4173`.                                        |
+Stop worker and web/API with Ctrl+C in their terminals, then run `npm run db:stop`. API and worker handle SIGINT/SIGTERM with bounded cleanup. PostgreSQL otherwise remains in the background and does not auto-start at login. On a later session:
 
-The root `test` script runs deterministic infrastructure/frontend/API tests followed by real PostgreSQL integration tests; it now requires the marked local database. Use `npm run test:unit` for database-independent checks. Use `npm run test:infra` for just the local database helper guards and `npm run db:check` for real database readiness/authentication. A separate guarded PostgreSQL schema/registration integration suite now runs with `npm run test:integration`; it resets only its marked test schema. Frontend Vitest/Testing Library tests cover registration form states and route placeholders; the guarded Chromium smoke is available through `npm run test:e2e`. See the [test guide](docs/testing/README.md) for setup, isolation, browser installation, and cleanup.
-
-Use `npm run dev --workspace @document-collection/web` or `npm run dev --workspace @document-collection/api` to run one application. Run `npm run worker` in a separate terminal; root `dev` deliberately starts only web/API. API and worker both handle Ctrl+C/SIGTERM with bounded cleanup. The root lockfile owns dependency resolution for both workspaces; clean installs generate the ignored Prisma client without a database connection. Dependencies are saved exactly; TypeScript 6.0.3 is selected because the pinned TypeScript ESLint parser supports versions below 6.1. Registry peer compatibility and actual build/type/lint checks determine upgrades.
-
-Prettier excludes the existing specification, AGENTS.md, planning/architecture documents, lockfile, and generated output to keep source formatting changes separate from documentation. ESLint uses typed rules and distinct browser/Node globals. No shared workspace is created until code genuinely needs sharing. The pinned npm install policy permits esbuild 0.28.2's install script and skips the unused optional fsevents install script.
-
-See validation records for [#2 scaffolding](docs/planning/m1/validation-issue-2.md), [#3 PostgreSQL](docs/planning/m1/validation-issue-3.md), [#4 API/worker](docs/planning/m1/validation-issue-4.md), and [#5 schema/migrations](docs/planning/m1/validation-issue-5.md) for executed checks and limitations. Issue #6 registration evidence is recorded in [its validation record](docs/planning/m1/validation-issue-6.md).
-
-## Repository structure
-
-```text
-apps/web/          React/Vite application and browser/build TypeScript configs
-apps/api/src/      App/server, config, middleware, health, DB adapter, and idle worker
-apps/api/tests/    Config, health/error, pool, import, and shutdown tests
+```sh
+npm run db:start
+npm run db:check
+npm run dev
 ```
 
-The API uses native ESM with NodeNext TypeScript resolution and `.js` import specifiers; its production build excludes tests. Vite handles browser bundling. The native/local PostgreSQL lifecycle helper now lives in `infra/postgres/`. The Prisma client shares the runtime PostgreSQL pool; the [data model](docs/data-model.md) describes four initial tables and deferred constraints. Private object storage, SMTP, login/logout sessions, and actual job processing remain planned. Service setup is staged by milestone; see [ADR 0005](docs/decisions/0005-defer-docker.md).
+`db:status` returns exit 3 when stopped. `db:restart` disconnects this cluster's clients and preserves data. No reset is required for normal startup, migration deployment, or tests. The separate destructive development reset has an exact-confirmation guard; read the [database guide](docs/development/local-postgresql.md#destructive-reset--separate-manual-action) before considering it.
 
-## Project documentation
+## Checks and browser smoke
 
-- [Product and engineering specification](document-collection-saas-spec.md)
-- [Identity/tenancy data model](docs/data-model.md)
-- [Prisma/migration workflow](docs/development/prisma.md)
-- [API foundation](docs/api.md)
-- [Architecture baseline](docs/architecture.md)
-- [Local PostgreSQL setup](docs/development/local-postgresql.md)
-- [Implementation checklist](docs/implementation-checklist.md)
-- [M1 implementation plan](docs/planning/m1/implementation-plan.md)
-- [M1 issue manifest](docs/planning/m1/issues.json)
-- [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) (project owner access required)
-- [GitHub issues](https://github.com/ktul15/document-collection-saas/issues)
-- [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1)
+With the marked cluster running and test resources prepared:
 
-## Demo data
+```sh
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:browser:install
+npm run test:e2e
+```
 
-Use fictional organizations and synthetic documents only. Do not commit credentials or real financial records. Local service data belongs under ignored `infra/data/` or `.local/` directories when services are introduced.
+`npm test` runs deterministic suites and real PostgreSQL integration; currently **97 tests**. `npm run test:unit` runs only database-independent suites, and `test:integration` runs only PostgreSQL checks. HTTP/port tests still require permission to bind local sockets.
 
-## Frontend routes and API integration
+**Integration and browser commands recreate only the marked test database public schema.** Keep it disposable. They apply committed migrations, verify no-op reapplication, use the restricted test login, hold an exclusive advisory lock, and clean data afterward. They never reset development or shadow data. `test:e2e` builds the application and starts its own API/frontend on ports 4318/4178; it refuses existing listeners and verifies real persisted registration at 375 × 812. Browser smoke is separate from `npm test`.
 
-The web shell provides `/`, `/register`, `/login`, `/staff`, `/client`, and a not-found page. `/login` explains M2 availability; staff/client routes are public layout placeholders with no authenticated data or authorization guarantee. Owner registration calls the actual backend and never creates a session. Clients join by invitation in M2.
+Install pinned Chromium once, and again after Playwright upgrades. CI adds Linux browser dependencies with `npm run test:browser:install -- --with-deps`. No database secrets go to the browser bundle or browser storage. See the [test guide](docs/testing/README.md) for cleanup, artifact handling, platform limits, and failures.
 
-`npm run dev` starts Vite on `http://127.0.0.1:5173` and the API on port 3001. Vite proxies `/api` to `http://127.0.0.1:3001`; keep that API port or deliberately change `apps/web/vite.config.ts`. No browser database credentials or VITE secrets are required. Use synthetic account details for local tests; successful registrations persist in whichever database the API targets. The frontend uses relative `/api/v1` requests with no registration cookies.
+<a id="frontend-routes-and-api-integration"></a>
 
-Production hosting must route `/api/*` to the API before the SPA fallback, serve static assets normally, and rewrite other frontend paths to `index.html` for direct React Router navigation. Vite's dev proxy is not included in the production build. `npm run preview --workspace @document-collection/web` serves static output only and does not provide an API proxy. No external deployment was performed.
+## Production builds and preview
 
-`npm test` includes both workspace suites plus PostgreSQL integration; `npm run test --workspace @document-collection/web` runs only frontend tests. [Issue #7 validation](docs/planning/m1/validation-issue-7.md) records the browser smoke, commands, and platform limitations. The narrow frontend Zod schema mirrors the API's registration rules; keep both aligned until a shared DTO package is justified. No query-cache persistence or credential storage is configured.
+`npm run build` typechecks/builds web assets and compiles the API. To check compiled processes locally, run the API with `npm run start --workspace @document-collection/api` and the idle worker with `npm run start:worker`, in separate terminals after stopping their source counterparts.
 
-## Automated browser smoke
+`npm run preview --workspace @document-collection/web` serves static web output on port **4173** and deliberately has **no API proxy**. Viewing it does not provide a working registration deployment. Only Vite development and the dedicated guarded browser-test configuration proxy to their respective APIs.
 
-After `npm run db:setup` and `npm run db:prepare-tests`, run `npm run test:browser:install` once for the pinned Chromium binary, then `npm run test:e2e`. The wrapper applies fresh test migrations, builds the application, starts dedicated servers on ports 4318/4178, verifies persisted registration, and cleans up. It never reuses a development server. Do not export development DATABASE_URL into this command. Both `npm test` and browser smoke are destructive only to the marked test schema. Browser smoke remains a separate command, not part of `npm test`.
+Actual hosting must route `/api/*` to the API before the SPA fallback, serve static assets, and rewrite other frontend routes to `index.html`. Deliberately configure HTTPS/origin/proxy settings before deployment. No external deployment, live secrets, branch-protection policy, or promotion from `dev` to `main` is performed here.
 
-See [the test guide](docs/testing/README.md) and [issue #8 validation](docs/planning/m1/validation-issue-8.md). The [CI workflow guide](docs/ci/README.md) documents native runner provisioning and all check stages; actual run evidence is tracked separately. Full lifecycle acceptance remains M6.
+## Repository and commands
 
-## Continuous integration
+```text
+apps/web/src/        app routing, features/auth form, components, api transport
+apps/web/tests/      frontend form and route tests
+apps/api/src/        app/server, auth module, config, middleware, health, DB, worker
+apps/api/prisma/     schema and committed SQL migrations; client is generated/ignored
+apps/api/tests/      deterministic, integration, e2e, and shared test support
+infra/postgres/     marked local lifecycle and guarded test/process orchestration
+.github/workflows/   pinned-toolchain native PostgreSQL/Chromium CI
+docs/                API, architecture, data model, development, tests and planning
+```
 
-[GitHub Actions CI](.github/workflows/ci.yml) checks every PR to `dev`/`main` (including documentation-only changes), pushes to those branches, and manual runs. It uses pinned Node/npm and SHA-pinned official actions, creates an isolated native PostgreSQL 18 cluster on Ubuntu 24.04, and runs schema validation/migrations, formatting, lint, typecheck, deterministic/PostgreSQL tests, production builds, and Chromium registration smoke. No repository secrets, external database or Docker setup is required. Cleanup stops only the marked disposable cluster.
+| Command                                       | Purpose                                                                      |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `npm run dev`                                 | Run web and API; either workspace can also run separately.                   |
+| `npm run worker` / `start:worker`             | Run source/compiled idle worker.                                             |
+| `npm run db:setup` / `db:start` / `db:stop`   | Manage only the marked cluster.                                              |
+| `npm run db:prepare-tests`                    | Provision restricted test/shadow resources.                                  |
+| `npm run prisma:generate` / `prisma:validate` | Generate client / validate schema without migrating data.                    |
+| `npm run prisma:deploy` / `prisma:status`     | Explicitly apply/check reviewed local migrations.                            |
+| `npm run prisma:new -- add_feature`           | Create a reviewed draft using the dedicated shadow; consult migration guide. |
+| `npm run lint` / `typecheck` / `format:check` | Check typed style, types and formatting.                                     |
+| `npm run format`                              | Format source/configuration and README.                                      |
+| `npm test` / `test:unit` / `test:integration` | Full deterministic+DB / deterministic / DB suites.                           |
+| `npm run test:browser:install` / `test:e2e`   | Install Chromium / run real isolated registration smoke.                     |
+| `npm run build`                               | Build both applications.                                                     |
 
-See [CI design and troubleshooting](docs/ci/README.md) and [issue #9 validation](docs/planning/m1/validation-issue-9.md). The [verified PR run](https://github.com/ktul15/document-collection-saas/actions/runs/51336676185) passed all stages on Ubuntu 24.04 with PostgreSQL 18.7 and Chromium. Branch protection and deployment are not configured here.
+The root lockfile owns workspace dependencies; commit it with dependency changes. The exact npm install-script policy covers esbuild, Prisma engines/CLI and Argon2; fsevents remains disabled. Prettier excludes specification/contributor/planning documents and generated output; ESLint uses typed browser/Node rules. No shared package is introduced until code needs it.
+
+## CI, evidence, and next milestone
+
+[GitHub Actions CI](.github/workflows/ci.yml) runs for all PRs to `dev`/`main`, pushes to those branches, and configured manual dispatch once the workflow reaches default `main`. It verifies pinned Node/npm, native PostgreSQL 18, migrations, formatting, lint, types, deterministic/DB tests, builds, and real Chromium smoke. It uses no repository secrets or Docker and stops its marked disposable cluster. [CI design](docs/ci/README.md) records the signed PGDG setup and permissions; [issue #9 validation](docs/planning/m1/validation-issue-9.md) links actual Ubuntu runs. Every new PR run must still be inspected.
+
+M1 means the build starts and meaningful tests run; it does not complete FR-01 or the MVP. The [M2 handoff](docs/planning/m2/handoff.md) lists sessions, membership authorization, invitations, clients, SMTP/durable delivery, and isolation tests. Uploads/private storage remain M4; recurrence/reminders remain M5. Use fictional data only and never accept real financial documents into this foundation.
+
+- [Specification](document-collection-saas-spec.md), [architecture](docs/architecture.md), [data model](docs/data-model.md), [API](docs/api.md)
+- [Database setup](docs/development/local-postgresql.md), [Prisma workflow](docs/development/prisma.md), [testing](docs/testing/README.md)
+- [M1 checklist](docs/implementation-checklist.md), [plan](docs/planning/m1/implementation-plan.md), [clean-checkout evidence](docs/planning/m1/validation-issue-10.md)
+- [GitHub issues](https://github.com/ktul15/document-collection-saas/issues), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), [Kanban board](https://github.com/users/ktul15/projects/17/views/1) (project access required)
