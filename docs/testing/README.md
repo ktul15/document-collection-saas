@@ -1,0 +1,41 @@
+# Test foundation
+
+Use the pinned Node/npm toolchain and the [native PostgreSQL setup](../development/local-postgresql.md). Run all commands from the repository root.
+
+```sh
+npm ci
+npm run db:setup
+npm run db:prepare-tests
+npm run test:browser:install
+npm test
+npm run test:e2e
+```
+
+Browser installation downloads the Chromium version required by pinned Playwright; repeat after Playwright upgrades. Linux may need Playwright's documented browser system dependencies; provisioning Linux CI belongs to #9. Current process-group orchestration is designed for POSIX systems and validated on macOS; Windows is not supported by this runner.
+
+## Commands and prerequisites
+
+| Command | Runs | Requires PostgreSQL/browser? |
+|---|---|---|
+| `npm run test:unit` | Node infrastructure guards plus both workspace Vitest suites | No DB or browser; HTTP/port tests need local socket access. |
+| `npm run test:integration` | Fresh migrated real PostgreSQL constraint, registration and runner-safety checks | Marked local test DB; no browser. |
+| `npm test` | Deterministic suites, then PostgreSQL integration; stops on failure | Marked local test DB. |
+| `npm run test:e2e` | Fresh migrations, production build, dedicated servers and one Chromium registration smoke | Marked local test DB and installed Chromium. |
+
+Missing prerequisites, occupied test ports, migration failure, failed assertions or interruption produce nonzero exits. No persistence checks are replaced with mocks or skipped. Use root wrappers; raw Vitest/Playwright commands are not substitutes for guarded database setup. Unit mocks isolate service failures only; database assertions and the browser smoke use actual PostgreSQL.
+
+## Isolation and cleanup
+
+Both database runners verify the marked cluster and test database owner/identity, reject production and foreign target overrides, and hold the same advisory lock through migrations, execution, server shutdown and data cleanup. A competing run fails before reset. The fixed target is `document_collection_test` owned by restricted `dcs_test`, never development or shadow. Do not export application DATABASE_URL into the test shell; wrappers supply exact test settings internally. PostgreSQL overrides/debug options are stripped from child environments.
+
+**Integration and E2E recreate the marked test database's `public` schema.** They apply committed migrations, reapply to check unchanged history, and clean current identity-table data before releasing the lock. Keep only disposable synthetic fixtures there. Shared helpers validate the target and manage persistence/fixtures; integration files run serially. The test runner marker prevents accidental raw invocation, not a security boundary against trusted local code.
+
+Browser orchestration builds the actual application, starts compiled API on `127.0.0.1:4318` and built frontend preview on `127.0.0.1:4178`, and refuses reuse of existing listeners. Its separate Vite configuration enables only that test API proxy; normal preview remains static. The web build receives no injected test database credentials. Readiness is checked before Playwright. Child groups receive SIGTERM then bounded SIGKILL fallback; cleanup is awaited before lock release. Hard OS termination (SIGKILL/power loss) cannot guarantee cleanup; the next guarded run reconstructs the test schema. Never resolve a port conflict by killing an unknown process.
+
+No traces, screenshots, videos, or HTML reports are enabled. Playwright can still create error-context files; the wrapper removes its own ignored output directory on exit after acquiring the lock. Do not upload raw browser artifacts containing account data. Terminal diagnostics redact known database URLs/passwords; only synthetic test values should be submitted.
+
+## Browser acceptance scope
+
+The smoke uses a measured 375 × 812 viewport, checks validation/focus and Tab/Enter navigation, registers synthetic details through the real frontend/API, verifies linked persisted records and password hash, confirms no session/cookie, and rejects a normalized duplicate without orphan records. It checks horizontal reflow. Headless Chromium emulation is not an actual mobile-device or screen-reader certification.
+
+Full login/logout/onboarding, tenant/client authorization and business lifecycle E2E remain later milestones. This issue adds no authentication/product behavior or schema migration. See [issue #8 validation](../planning/m1/validation-issue-8.md) for actual results and negative probes.

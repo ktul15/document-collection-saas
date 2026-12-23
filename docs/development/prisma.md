@@ -46,7 +46,7 @@ The initial migration adds four tables, enums, indexes, and FK/text/date checks 
 
 **`npm run test:integration` destroys/recreates the `public` schema of the separately owned, marked local test database.** It never resets development or shadow data. Only synthetic test data belongs in that test DB.
 
-The runner rejects production mode, wrong database/user/host/port/query overrides, foreign explicit TEST_DATABASE_URL, and an explicitly supplied application DATABASE_URL. It verifies actual managed-cluster and database ownership/markers before destructive setup, holds a test-database advisory lock to prevent overlapping runs, then applies the committed migrations from fresh state and reapplies them to verify no-op history. Constraint/Prisma transaction tests run afterward using the restricted test login. Fixtures roll back their own writes.
+The runner rejects production mode, wrong database/user/host/port/query overrides, foreign explicit TEST_DATABASE_URL, and an explicitly supplied application DATABASE_URL. It verifies actual managed-cluster and database ownership/markers before destructive setup, holds a test-database advisory lock to prevent overlapping runs, then applies the committed migrations from fresh state and reapplies them to verify no-op history. Constraint/Prisma transaction tests run afterward using the restricted test login. Fixtures roll back or use shared cleanup; the runner clears current identity data before releasing its lock.
 
 ```sh
 npm run db:prepare-tests
@@ -57,13 +57,13 @@ npm run typecheck
 npm run build
 ```
 
-The deterministic `npm test` excludes `tests/integration/`; it requires no running DB. The separate integration command fails if prerequisites/PostgreSQL are missing rather than skipping. This narrow schema verification is not the full API/browser isolation framework planned in #8. CLI overrides/guards are also covered by maintained Node tests.
+Use `npm run test:unit` for deterministic suites without a database. `npm test` now runs those suites followed by guarded real PostgreSQL integration. The separate browser command shares the same exclusive lifecycle; both fail if prerequisites/PostgreSQL are missing rather than skipping. See [the test guide](../testing/README.md). CLI overrides/guards are also covered by maintained Node tests.
 
 ## Runtime pool ownership
 
 `createDatabase` returns readiness/close methods plus a typed `.client`. That Prisma client uses `PrismaPg` with the existing bounded `pg.Pool` and `disposeExternalPool: false`; there is no second unmanaged pool. Cleanup disconnects Prisma first and always ends the owned pool, even if disconnect fails. Importing the factory opens no connection. Services must finish using the client before shutdown; do not reuse it after close.
 
-Readiness still uses bounded SELECT 1 and preserves #4's HTTP behavior. New services in #6 use the client for explicit transactions; password hashing belongs outside retryable DB transactions. No registration/session endpoint is added here.
+Readiness still uses bounded SELECT 1 and preserves #4's HTTP behavior. New services in #6 use the client for explicit transactions; password hashing belongs outside retryable DB transactions. Registration is implemented by #6; session endpoints remain M2.
 
 ## Dependency maintenance
 

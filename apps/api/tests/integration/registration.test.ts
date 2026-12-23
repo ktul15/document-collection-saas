@@ -1,13 +1,10 @@
 import request from 'supertest';
 import argon2 from 'argon2';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import {
-  verificationSettings,
-  assertIntegrationTarget,
-} from '../../../../infra/postgres/prisma.js';
+import { openTestPersistence, clearTestData } from '../support/postgres.js';
 import { createApp } from '../../src/app.js';
-import { parseConfiguration } from '../../src/config/environment.js';
-import { createDatabase } from '../../src/infrastructure/database/connection.js';
+import type { parseConfiguration } from '../../src/config/environment.js';
+import type { createDatabase } from '../../src/infrastructure/database/connection.js';
 import { createLogger } from '../../src/runtime/logger.js';
 import { createRegistrationStore } from '../../src/modules/auth/registration-store.js';
 import { createRegistrationService } from '../../src/modules/auth/registration-service.js';
@@ -33,30 +30,12 @@ function app(
   });
 }
 beforeAll(async () => {
-  const target = process.env.TEST_DATABASE_URL ?? '';
-  assertIntegrationTarget(
-    target,
-    verificationSettings().testUrl,
-    process.env.NODE_ENV,
-  );
-  config = parseConfiguration({
-    NODE_ENV: 'test',
-    DATABASE_URL: target,
-    DB_QUERY_TIMEOUT_MS: '3000',
-  });
-  db = createDatabase(config, () => {});
-  await db.check();
+  const opened = await openTestPersistence();
+  config = opened.config;
+  db = opened.persistence;
 });
 afterEach(async () => {
-  await db.client.membership.deleteMany({
-    where: { user: { email: { startsWith: 'issue6.' } } },
-  });
-  await db.client.user.deleteMany({
-    where: { email: { startsWith: 'issue6.' } },
-  });
-  await db.client.organization.deleteMany({
-    where: { name: { startsWith: 'Issue6 ' } },
-  });
+  await clearTestData(db);
   lines.length = 0;
 });
 afterAll(async () => {

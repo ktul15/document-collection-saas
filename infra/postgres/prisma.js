@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 import { assertNotSymlink, managedProject } from './local-db.js';
+import { cleanEnvironment, runProcess } from './test-processes.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)).replace(
   /\/$/,
@@ -261,12 +262,14 @@ function localSettings() {
   };
 }
 
-async function integration() {
+export async function withTestDatabase(action, signal) {
+  const abort = new AbortController();
+  const interrupted = () => abort.abort();
+  if (signal?.aborted) abort.abort();
   if (process.env.NODE_ENV === 'production')
     throw new ToolingError(
       'Integration setup is forbidden in production mode.',
     );
-  const context = managedProject();
   const settings = verificationSettings();
   assertIntegrationTarget(
     process.env.TEST_DATABASE_URL ?? settings.testUrl,
@@ -287,14 +290,14 @@ async function integration() {
     options: '',
   });
   pool.on('error', () => undefined);
-  const secrets = [
-    context.developmentPassword,
-    credentials(context).testPassword,
-  ];
+
   let client;
   let locked = false;
+  let migrated = false;
+  signal?.addEventListener('abort', interrupted, { once: true });
   try {
     client = await pool.connect();
+    client.on('error', interrupted);
     const identity = await client.query(
       "SELECT current_database() AS db,current_user AS role,shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=current_database()",
     );
@@ -311,6 +314,8 @@ async function integration() {
     );
     if (!locked)
       throw new ToolingError('Another integration run owns the test database.');
+    if (abort.signal.aborted)
+      throw new ToolingError('Test run interrupted before reset.');
     // Only the verified, separately owned test database is reset. Never the dev/shadow DB.
     await client.query(
       'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
@@ -321,7 +326,17 @@ async function integration() {
       NODE_ENV: 'test',
       SHADOW_DATABASE_URL: settings.shadowUrl,
     };
-    console.info(runCli(['migrate', 'deploy'], env, secrets));
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
     const before = JSON.stringify(
       (
         await client.query(
@@ -329,7 +344,17 @@ async function integration() {
         )
       ).rows,
     );
-    console.info(runCli(['migrate', 'deploy'], env, secrets));
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
     const after = JSON.stringify(
       (
         await client.query(
@@ -339,37 +364,62 @@ async function integration() {
     );
     if (before !== after)
       throw new ToolingError('Migration reapplication changed history.');
-    const cli = join(
-      dirname(require.resolve('vitest/package.json')),
-      'vitest.mjs',
+    if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
+    migrated = true;
+    await action(
+      cleanEnvironment({ ...env, DCS_TEST_RUNNER: '1' }),
+      abort.signal,
     );
-    const result = spawnSync(
-      process.execPath,
-      [cli, 'run', '--config', 'vitest.integration.config.ts'],
-      {
-        cwd: join(root, 'apps/api'),
-        env: { ...process.env, ...env },
-        encoding: 'utf8',
-        timeout: 120000,
-        maxBuffer: 4 * 1024 * 1024,
-      },
-    );
-    const output = safeOutput(
-      `${result.stdout ?? ''}${result.stderr ?? ''}`,
-      secrets,
-    );
-    console.info(output);
-    if (result.error || result.status !== 0)
-      throw new ToolingError('PostgreSQL integration tests failed.');
+    if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
   } finally {
-    if (client) {
-      if (locked)
-        await client
-          .query('SELECT pg_advisory_unlock(687450005)')
-          .catch(() => undefined);
-      client.release();
+    try {
+      if (client) {
+        if (locked) {
+          try {
+            // Cleanup is confined to the same identity-verified, exclusively locked test DB.
+            if (migrated)
+              await client.query(
+                'TRUNCATE TABLE sessions, memberships, organizations, users',
+              );
+          } finally {
+            await client.query('SELECT pg_advisory_unlock(687450005)');
+          }
+        }
+      }
+    } finally {
+      signal?.removeEventListener('abort', interrupted);
+      client?.removeListener('error', interrupted);
+      client?.release();
+      await pool.end();
     }
-    await pool.end();
+  }
+}
+
+async function integration() {
+  const abort = new AbortController();
+  const interrupted = () => abort.abort();
+  process.once('SIGINT', interrupted);
+  process.once('SIGTERM', interrupted);
+  try {
+    await withTestDatabase(async (env, runSignal) => {
+      const cli = join(
+        dirname(require.resolve('vitest/package.json')),
+        'vitest.mjs',
+      );
+      await runProcess(
+        process.execPath,
+        [cli, 'run', '--config', 'vitest.integration.config.ts'],
+        {
+          cwd: join(root, 'apps/api'),
+          env,
+          signal: runSignal,
+        },
+      );
+    }, abort.signal);
+    if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
+  } finally {
+    process.removeListener('SIGINT', interrupted);
+    process.removeListener('SIGTERM', interrupted);
   }
 }
 

@@ -1,26 +1,16 @@
 import pg from 'pg';
+import { verificationSettings } from '../../../../infra/postgres/prisma.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  assertIntegrationTarget,
-  verificationSettings,
-} from '../../../../infra/postgres/prisma.js';
-import { parseConfiguration } from '../../src/config/environment.js';
-import { createDatabase } from '../../src/infrastructure/database/connection.js';
+import { openTestPersistence } from '../support/postgres.js';
+import type { createDatabase } from '../../src/infrastructure/database/connection.js';
 
 let pool: pg.Pool;
 let persistence: ReturnType<typeof createDatabase>;
 
 beforeAll(async () => {
-  if (process.env.NODE_ENV !== 'test')
-    throw new Error('Integration mode must be test.');
-  const expected = verificationSettings().testUrl;
-  const target = process.env.TEST_DATABASE_URL ?? '';
-  assertIntegrationTarget(target, expected, process.env.NODE_ENV);
-  const config = parseConfiguration({
-    NODE_ENV: 'test',
-    DATABASE_URL: target,
-    DB_QUERY_TIMEOUT_MS: '3000',
-  });
+  const opened = await openTestPersistence();
+  persistence = opened.persistence;
+  const target = opened.config.databaseUrl;
   pool = new pg.Pool({
     connectionString: target,
     max: 1,
@@ -29,8 +19,6 @@ beforeAll(async () => {
     statement_timeout: 3000,
     options: '',
   });
-  persistence = createDatabase(config, () => undefined);
-  await persistence.check();
 });
 afterAll(async () => {
   await persistence?.close();
