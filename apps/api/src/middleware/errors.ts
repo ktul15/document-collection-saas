@@ -1,0 +1,57 @@
+import { randomUUID } from 'node:crypto';
+import type { ErrorRequestHandler } from 'express';
+import type { Logger } from '../runtime/logger.js';
+
+const errors = {
+  BAD_JSON: { status: 400, message: 'Request body must be valid JSON.' },
+  BODY_TOO_LARGE: { status: 413, message: 'Request body is too large.' },
+  UNSUPPORTED_ENCODING: {
+    status: 415,
+    message: 'Request encoding is not supported.',
+  },
+  NOT_FOUND: { status: 404, message: 'Resource not found.' },
+  SERVICE_UNAVAILABLE: { status: 503, message: 'Service is not ready.' },
+  INTERNAL_ERROR: { status: 500, message: 'An unexpected error occurred.' },
+} as const;
+
+type ErrorCode = keyof typeof errors;
+export class HttpError extends Error {
+  constructor(readonly code: ErrorCode) {
+    super(code);
+  }
+}
+
+function errorCode(error: unknown): ErrorCode {
+  if (error instanceof HttpError) return error.code;
+  if (typeof error === 'object' && error !== null && 'type' in error) {
+    if (error.type === 'entity.parse.failed') return 'BAD_JSON';
+    if (error.type === 'entity.too.large') return 'BODY_TOO_LARGE';
+    if (
+      error.type === 'encoding.unsupported' ||
+      error.type === 'charset.unsupported'
+    )
+      return 'UNSUPPORTED_ENCODING';
+  }
+  return 'INTERNAL_ERROR';
+}
+
+export function errorHandler(logger: Logger): ErrorRequestHandler {
+  return (error: unknown, _request, response, _next) => {
+    // Keep four arguments: Express uses function arity to identify error middleware.
+    void _next;
+    const code = errorCode(error);
+    const detail = errors[code];
+    const header = response.getHeader('X-Request-Id');
+    const requestId = typeof header === 'string' ? header : randomUUID();
+    logger('error', 'http.error', { code, requestId, status: detail.status });
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
+    response.setHeader('X-Request-Id', requestId);
+    response.setHeader('Cache-Control', 'no-store');
+    response
+      .status(detail.status)
+      .json({ error: { code, message: detail.message, requestId } });
+  };
+}

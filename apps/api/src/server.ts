@@ -1,9 +1,68 @@
+import { createServer } from 'node:http';
 import { createApp } from './app.js';
+import { loadConfiguration } from './config/environment.js';
+import { createDatabase } from './infrastructure/database/connection.js';
+import { createLogger } from './runtime/logger.js';
+import { isMain, startupFailure } from './runtime/main.js';
+import { createShutdown } from './runtime/shutdown.js';
 
-// Validated runtime configuration and lifecycle handling arrive in issue #4.
-const host = '127.0.0.1';
-const port = 3001;
+export async function startApi() {
+  const logger = createLogger('api');
+  let database: ReturnType<typeof createDatabase> | undefined;
+  const server = createServer();
+  try {
+    const config = loadConfiguration();
+    database = createDatabase(config, logger);
+    const connection = database;
+    const shutdown = createShutdown({
+      logger,
+      timeoutMs: config.shutdownTimeoutMs,
+      async close() {
+        if (server.listening) {
+          await new Promise<void>((resolve, reject) => {
+            server.close((error) => {
+              if (error) reject(error);
+              else resolve();
+            });
+            server.closeIdleConnections();
+          });
+        }
+        await connection.close();
+      },
+      forceClose: () => server.closeAllConnections(),
+    });
+    server.requestTimeout = 15000;
+    server.headersTimeout = 10000;
+    server.keepAliveTimeout = 5000;
+    server.on(
+      'request',
+      createApp({
+        config,
+        database,
+        logger,
+        isShuttingDown: shutdown.isShuttingDown,
+      }),
+    );
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(config.port, config.host, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+    shutdown.installSignalHandlers();
+    server.on('error', () => {
+      logger('error', 'api.server_error');
+      process.exitCode = 1;
+      void shutdown.stop();
+    });
+    logger('info', 'api.started');
+  } catch (error) {
+    server.closeAllConnections();
+    if (server.listening) server.close();
+    if (database) await database.close().catch(() => undefined);
+    startupFailure(error, logger);
+  }
+}
 
-createApp().listen(port, host, () => {
-  console.info(`API scaffold listening on http://${host}:${port}`);
-});
+if (isMain(import.meta.url)) void startApi();

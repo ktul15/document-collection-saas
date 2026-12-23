@@ -2,33 +2,29 @@
 
 A multi-tenant document collection and review application for small bookkeeping and accounting firms.
 
-**Status:** Web/API workspace scaffold delivered in issue #2. Native/local PostgreSQL setup is implemented in issue #3. Application database integration, authentication, document workflows, and worker processing remain unimplemented.
+**Status:** Web/API scaffold and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Authentication, Prisma schema, business workflows, and job processing remain unimplemented.
 
 ## Requirements and setup
 
-Use **Node 24.21.0** (`.nvmrc`) and **npm 11.19.0** (`packageManager`). Other Node majors are intentionally unsupported until verified. With nvm installed:
+Use **Node 24.21.0** (`.nvmrc`), **npm 11.19.0** (`packageManager`), and native PostgreSQL 18 tools as described in the [local database guide](docs/development/local-postgresql.md). Other Node majors are intentionally unsupported until verified. With nvm and the PostgreSQL tools available:
 
 ```sh
 nvm install
 nvm use
 npm install --global npm@11.19.0
 npm ci
+npm run db:setup
 npm run dev
 ```
 
 The root command runs both applications and terminates the companion process if either exits. Vite reloads frontend edits; restart the command after API edits. The API runner deliberately exits on startup errors so the root command can fail promptly. Press Ctrl+C to stop both. Ports are fixed during scaffolding: a port conflict fails startup instead of silently selecting another port.
 
 - Web: <http://127.0.0.1:5173> — a development placeholder page.
-- API: <http://127.0.0.1:3001> — an empty Express application; all routes currently return 404, including `/api/v1/auth/register`. No health endpoints exist yet.
+- API: <http://127.0.0.1:3001/api/v1/health/live> — process liveness; `/api/v1/health/ready` checks PostgreSQL. Business routes, including `/api/v1/auth/register`, still return safe JSON 404 errors.
 
-The web/API scaffold still starts without a database. For the next milestones, issue #3 supplies a dedicated native/local PostgreSQL cluster and ignored development credentials:
+API and worker entry points read the root `.env`; explicit process variables take precedence. `db:setup` creates ignored local credentials if `.env` is absent and preserves existing files. Invalid required configuration fails startup. With valid config but PostgreSQL unavailable, the API stays live and returns readiness 503; the worker fails its initial DB check and exits 1.
 
-```sh
-npm run db:setup
-npm run db:check
-```
-
-Read [local PostgreSQL setup](docs/development/local-postgresql.md) for tool prerequisites, generated `.env` behavior, lifecycle commands, and guarded destructive reset. The API does not yet load that environment or connect to the database; validated configuration, health/error middleware, and the worker entry point arrive in #4. Local SMTP sink/durable delivery setup belongs to M2 and private object storage setup to M4. Docker/Compose remains deferred; the project PostgreSQL cluster is isolated from other local instances.
+See [local PostgreSQL setup](docs/development/local-postgresql.md) for native prerequisites and guarded reset, and the [API foundation guide](docs/api.md) for configuration, health/error contracts, logging, and shutdown. Docker/Compose is deferred. SMTP/durable email processing belongs to M2; private storage to M4.
 
 ## Development commands
 
@@ -41,32 +37,35 @@ Run from the repository root:
 | `npm run lint`                                         | Lint both workspaces and root JavaScript configuration; warnings fail.            |
 | `npm run typecheck`                                    | Check web/browser, Vite/Node configuration, API, and test types without emitting. |
 | `npm test`                                             | Run infrastructure safety tests and API smoke tests once; failures propagate.     |
+| `npm run worker`                                       | Start the separate TypeScript worker; DB startup check, then idle with no jobs.   |
+| `npm run start:worker`                                 | Start the compiled worker after building.                                         |
 | `npm run format`                                       | Format source, configuration, and README with Prettier.                           |
 | `npm run format:check`                                 | Check formatting without changing files.                                          |
 | `npm run start --workspace @document-collection/api`   | Start compiled API after a build.                                                 |
 | `npm run preview --workspace @document-collection/web` | Preview built web assets on `127.0.0.1:4173`.                                     |
 
-The root `test` script runs infrastructure reset-safety tests and API scaffold smoke tests. They do not require a running PostgreSQL instance. Use `npm run test:infra` for just the local helper guards and `npm run db:check` for real database readiness/authentication. No frontend tests, database integration suite, or browser acceptance suite exists yet. Add relevant tests alongside features; #8 supplies shared database isolation and browser smoke infrastructure.
+The root `test` script runs infrastructure safety tests and API configuration/middleware/pool/shutdown tests. They do not require a running PostgreSQL instance. Use `npm run test:infra` for just the local database helper guards and `npm run db:check` for real database readiness/authentication. No frontend tests, database integration suite, or browser acceptance suite exists yet. Add relevant tests alongside features; #8 supplies shared database isolation and browser smoke infrastructure.
 
-Use `npm run dev --workspace @document-collection/web` or `npm run dev --workspace @document-collection/api` to run one application. The root lockfile owns dependency resolution for both workspaces. Dependencies are saved exactly; TypeScript 6.0.3 is selected because the pinned TypeScript ESLint parser supports versions below 6.1. Registry peer compatibility and actual build/type/lint checks determine upgrades.
+Use `npm run dev --workspace @document-collection/web` or `npm run dev --workspace @document-collection/api` to run one application. Run `npm run worker` in a separate terminal; root `dev` deliberately starts only web/API. API and worker both handle Ctrl+C/SIGTERM with bounded cleanup. The root lockfile owns dependency resolution for both workspaces. Dependencies are saved exactly; TypeScript 6.0.3 is selected because the pinned TypeScript ESLint parser supports versions below 6.1. Registry peer compatibility and actual build/type/lint checks determine upgrades.
 
 Prettier excludes the existing specification, AGENTS.md, planning/architecture documents, lockfile, and generated output to keep source formatting changes separate from documentation. ESLint uses typed rules and distinct browser/Node globals. No shared workspace is created until code genuinely needs sharing. The pinned npm install policy permits esbuild 0.28.2's install script and skips the unused optional fsevents install script.
 
-See the [issue #2 validation record](docs/planning/m1/validation-issue-2.md) for executed checks and limitations.
+See validation records for [#2 scaffolding](docs/planning/m1/validation-issue-2.md), [#3 PostgreSQL](docs/planning/m1/validation-issue-3.md), and [#4 API/worker](docs/planning/m1/validation-issue-4.md) for executed checks and limitations.
 
 ## Repository structure
 
 ```text
 apps/web/          React/Vite application and browser/build TypeScript configs
-apps/api/src/      Express app factory and independent server entry point
-apps/api/tests/    Listener/import and unavailable-route smoke tests
+apps/api/src/      App/server, config, middleware, health, DB adapter, and idle worker
+apps/api/tests/    Config, health/error, pool, import, and shutdown tests
 ```
 
-The API uses native ESM with NodeNext TypeScript resolution and `.js` import specifiers; its production build excludes tests. Vite handles browser bundling. The native/local PostgreSQL lifecycle helper now lives in `infra/postgres/`. Prisma/schema integration, private S3-compatible development storage, a local SMTP sink, and the separate worker remain planned. Service setup is staged by milestone; see [ADR 0005](docs/decisions/0005-defer-docker.md).
+The API uses native ESM with NodeNext TypeScript resolution and `.js` import specifiers; its production build excludes tests. Vite handles browser bundling. The native/local PostgreSQL lifecycle helper now lives in `infra/postgres/`. Prisma/schema integration, private S3-compatible development storage, a local SMTP sink, and actual worker job processing remain planned. Service setup is staged by milestone; see [ADR 0005](docs/decisions/0005-defer-docker.md).
 
 ## Project documentation
 
 - [Product and engineering specification](document-collection-saas-spec.md)
+- [API foundation](docs/api.md)
 - [Architecture baseline](docs/architecture.md)
 - [Local PostgreSQL setup](docs/development/local-postgresql.md)
 - [Implementation checklist](docs/implementation-checklist.md)
