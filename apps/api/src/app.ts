@@ -8,8 +8,12 @@ import { requestContext } from './middleware/request-context.js';
 import { healthRoutes } from './routes/health.js';
 import type { Logger } from './runtime/logger.js';
 
+import { authRoutes } from './modules/auth/routes.js';
+import type { RegisterOwner } from './modules/auth/registration-service.js';
+
 interface AppDependencies {
   config: RuntimeConfig;
+  registerOwner: RegisterOwner;
   database: Database;
   logger: Logger;
   isShuttingDown?: () => boolean;
@@ -17,6 +21,7 @@ interface AppDependencies {
 
 export function createApp({
   config,
+  registerOwner,
   database,
   logger,
   isShuttingDown = () => false,
@@ -40,6 +45,7 @@ export function createApp({
   );
   app.use(express.json({ limit: '16kb', strict: true, inflate: false }));
   const api = Router();
+  api.use('/auth', authRoutes(registerOwner));
   api.use('/health', healthRoutes(database, isShuttingDown));
   app.use('/api/v1', api);
   app.use((_request, _response, next) => next(new HttpError('NOT_FOUND')));

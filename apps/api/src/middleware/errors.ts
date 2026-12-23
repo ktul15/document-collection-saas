@@ -3,6 +3,15 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  VALIDATION_ERROR: { status: 422, message: 'Registration input is invalid.' },
+  EMAIL_ALREADY_REGISTERED: {
+    status: 409,
+    message: 'Email is already registered.',
+  },
+  RATE_LIMITED: {
+    status: 429,
+    message: 'Too many registration attempts. Try again later.',
+  },
   BAD_JSON: { status: 400, message: 'Request body must be valid JSON.' },
   BODY_TOO_LARGE: { status: 413, message: 'Request body is too large.' },
   UNSUPPORTED_ENCODING: {
@@ -16,7 +25,10 @@ const errors = {
 
 type ErrorCode = keyof typeof errors;
 export class HttpError extends Error {
-  constructor(readonly code: ErrorCode) {
+  constructor(
+    readonly code: ErrorCode,
+    readonly fields?: readonly string[],
+  ) {
     super(code);
   }
 }
@@ -50,8 +62,15 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     }
     response.setHeader('X-Request-Id', requestId);
     response.setHeader('Cache-Control', 'no-store');
-    response
-      .status(detail.status)
-      .json({ error: { code, message: detail.message, requestId } });
+    response.status(detail.status).json({
+      error: {
+        code,
+        message: detail.message,
+        requestId,
+        ...(error instanceof HttpError && error.fields?.length
+          ? { fields: error.fields }
+          : {}),
+      },
+    });
   };
 }
