@@ -2,11 +2,11 @@
 
 ## Project Structure & Module Organization
 
-This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; API/worker configuration, database connectivity/readiness, and safe lifecycle/error handling are available. Issue #5 adds the identity/tenancy Prisma schema and reviewed migrations. Issue #6 adds transactional owner registration without session issuance. Login/logout, business workflows, and job processing remain unimplemented.
+This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; API/worker configuration, database connectivity/readiness, and safe lifecycle/error handling are available. Issue #5 adds the identity/tenancy Prisma schema and reviewed migrations. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds responsive public routes and an API-backed owner-registration form. Login/logout, business workflows, and job processing remain unimplemented.
 
 Use the npm workspace layout below; feature modules, infrastructure, and shared packages are introduced as needed:
 
-- `apps/web/src/`: React/Vite entry point and placeholder page; future UI uses `app/`, `features/`, `components/`, and `api/`.
+- `apps/web/src/`: React/Vite shell with `app/` routing, `features/auth/` registration, `components/` form primitives, and `api/` registration transport; `apps/web/tests/` contains Vitest/Testing Library form and route tests.
 - `apps/api/src/`: importable app factory, server, `config/`, `middleware/`, health `routes/`, database adapter under `infrastructure/`, `runtime/`, and an idle `worker/` entry point. Domain `modules/` arrive with their features.
 - `apps/api/tests/`: deterministic config/middleware/pool/shutdown tests; `integration/` contains separately invoked real PostgreSQL schema checks.
 - `apps/api/prisma/`: schema and reviewed SQL migrations; generated client under `src/generated/prisma/` is ignored and regenerated, not edited.
@@ -26,7 +26,7 @@ Use Node 24.21.0 and npm 11.19.0 as documented in `README.md`. Run from the repo
 - `npm run build`: build frontend and backend for production.
 - `npm run worker` / `npm run start:worker`: start the source/compiled idle worker; compiled startup requires a build.
 - `npm run lint` and `npm run typecheck`: check style and types.
-- `npm test`: run infrastructure safety and API configuration/middleware/pool/shutdown tests; full API/browser integration frameworks remain future work.
+- `npm test`: run infrastructure safety, frontend form/route, and API configuration/middleware/pool/shutdown/registration tests; full API/browser integration frameworks remain future work.
 - `npm run db:prepare-tests`: provision only marked local test/shadow resources.
 - `npm run prisma:generate` / `prisma:validate` / `prisma:deploy` / `prisma:status`: generate/validate or migrate/check the guarded local target.
 - `npm run test:integration`: destructive only to the marked test database public schema; read `docs/development/prisma.md` first.

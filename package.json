@@ -17,7 +17,7 @@
     "build": "npm run build --workspaces",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test:infra && npm run test --workspace @document-collection/api",
+    "test": "npm run test:infra && npm run test --workspaces",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:setup": "node infra/postgres/local-db.js setup",
