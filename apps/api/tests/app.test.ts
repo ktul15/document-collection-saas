@@ -86,7 +86,7 @@ describe('API foundation', () => {
 
   it('returns safe correlated JSON for unimplemented routes', async () => {
     const response = await request(createApp(dependencies()))
-      .post('/api/v1/auth/register')
+      .post('/api/v1/auth/unimplemented')
       .send({ password: 'BODY_SECRET' });
     expect(response.status).toBe(404);
     expect(response.body).toMatchObject({

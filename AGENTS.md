@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; API/worker configuration, database connectivity/readiness, and safe lifecycle/error handling are available. Issue #5 adds the identity/tenancy Prisma schema and reviewed migrations. Authentication endpoints, business workflows, and job processing remain unimplemented.
+This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; API/worker configuration, database connectivity/readiness, and safe lifecycle/error handling are available. Issue #5 adds the identity/tenancy Prisma schema and reviewed migrations. Issue #6 adds transactional owner registration without session issuance. Login/logout, business workflows, and job processing remain unimplemented.
 
 Use the npm workspace layout below; feature modules, infrastructure, and shared packages are introduced as needed:
 

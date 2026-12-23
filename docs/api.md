@@ -1,6 +1,6 @@
 # API foundation
 
-Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. No authentication, organization routes, business workflows, session endpoints, or jobs are implemented. Paths below use the `/api/v1` prefix from specification section 11.
+Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. Issue #6 adds public owner registration. Organization routes, login/logout, session endpoints, business workflows, and jobs remain unimplemented. Paths below use the `/api/v1` prefix from specification section 11.
 
 ## Health contract
 
@@ -9,7 +9,7 @@ Issue #4 implements configuration, health, safe errors/logging, and process life
 | `GET /api/v1/health/live` | `200 {"status":"alive"}` while the HTTP process serves requests. No database call. |
 | `GET /api/v1/health/ready` | `200 {"status":"ready"}` after a bounded authenticated PostgreSQL `SELECT 1`. |
 | Readiness during DB failure/shutdown | `503` with `SERVICE_UNAVAILABLE`; no database credentials, hostname, or raw error. |
-| Unknown route, including `/api/v1/auth/register` | `404` with `NOT_FOUND`; business routes are not mocked. |
+| Unknown route, including `/api/v1/auth/login` | `404` with `NOT_FOUND`; business routes are not mocked. |
 
 Health responses are `Cache-Control: no-store`. Readiness is a connectivity probe, not a migration check or an authorization guarantee. An unavailable database does not prevent the API from listening or make liveness fail. During shutdown, the server stops accepting connections; any readiness handler still executing returns unready.
 
@@ -36,9 +36,9 @@ The response header and body request IDs match. All error responses are non-cach
 
 ## Middleware and logging
 
-Helmet security headers and `x-powered-by` removal apply to responses. JSON bodies are limited to **16 KiB**; malformed/primitive JSON returns `400 BAD_JSON`, oversized JSON returns `413 BODY_TOO_LARGE`, and unsupported/compressed JSON returns `415 UNSUPPORTED_ENCODING`. This JSON limit is not the future multipart upload limit. Unexpected exceptions return `500 INTERNAL_ERROR` with a fixed public message. Field-validation errors for future forms will extend this contract with those workflows.
+Helmet security headers and `x-powered-by` removal apply to responses. JSON bodies are limited to **16 KiB**; malformed/primitive JSON returns `400 BAD_JSON`, oversized JSON returns `413 BODY_TOO_LARGE`, and unsupported/compressed JSON returns `415 UNSUPPORTED_ENCODING`. This JSON limit is not the future multipart upload limit. Unexpected exceptions return `500 INTERNAL_ERROR` with a fixed public message. Registration validation adds an optional `fields` array of invalid public field names, never submitted values.
 
-CORS reflects only the configured `APP_ORIGIN` for browser access, permits credentials for that origin, and exposes `X-Request-Id`. Other origins receive no CORS permission; CORS does not authorize or block non-browser clients. Cookie-authenticated mutation/CSRF protection, sessions, and authentication rate limits arrive with their feature issues; they are not claimed implemented here. Express `trust proxy` remains `false`; real proxy settings must be deliberate at deployment.
+CORS reflects only the configured `APP_ORIGIN` for browser access, permits credentials for that origin, and exposes `X-Request-Id`. Other origins receive no CORS permission; CORS does not authorize or block non-browser clients. Registration has the rate limit described below. Cookie-authenticated mutation/CSRF protection and sessions arrive in M2; public registration establishes no authenticated state. Express `trust proxy` remains `false`; real proxy settings must be deliberate at deployment.
 
 Logs are JSON with timestamp, level, component (`api` or `worker`), and a controlled event. Allowed optional fields are server request ID, safe code/status, duration, and invalid configuration field names. The logger does not serialize request paths/query strings, headers, cookies, bodies, config objects, raw errors, SQL, or connection URLs. Error middleware never forwards a sensitive raw exception to Express's default logging handler. Module imports construct no listener, connection pool, timer, or signal handler.
 
@@ -76,3 +76,32 @@ M2 implements durable invitation/reset delivery; M5 extends it for recurrence/re
 SIGINT/SIGTERM mark shutdown once. The API drains accepted HTTP requests before closing its database pool; the worker clears its keepalive and closes its pool. Cleanup completion removes signal handlers. Deadline expiry force-closes HTTP sockets and exits 1; cleanup errors also fail closed rather than leaving resources alive indefinitely. Success exits naturally after cleanup. The HTTP server additionally uses finite headers/request/keepalive timeouts.
 
 Run `npm test` for deterministic infrastructure/config/middleware/pool/shutdown tests without requiring PostgreSQL. Mock adapters in these tests are not evidence of real DB health. See the [issue #4 validation record](planning/m1/validation-issue-4.md) for actual development/compiled process checks against local PostgreSQL, unavailable/stalled endpoints, startup cancellation, and shutdown deadlines. Issue #5 adds a separate real schema integration command; no browser, session, or business-workflow acceptance is implied.
+
+## Owner registration — M1
+
+`POST /api/v1/auth/register` accepts a JSON object with exactly four fields:
+
+```json
+{
+  "name": "Demo Owner",
+  "email": "owner@example.test",
+  "password": "Synthetic demo passphrase!",
+  "organizationName": "Demo Firm"
+}
+```
+
+Names are trimmed and must contain 1–120 (`name`) or 1–160 (`organizationName`) characters. Email is trimmed, lowercased, validated, and limited to 320 characters. Password length is 15–128 JavaScript UTF-16 code units; spaces are allowed and preserved without normalization/truncation. Unknown fields, including organization IDs, roles, and statuses, are rejected. The existing 16 KiB JSON limit still applies.
+
+A `201` response contains only `user: {id, email, displayName}`, `organization: {id, name, timezone, remindersEnabled}`, and `membership: {id, role, status}`. Role/status are server-selected OWNER/ACTIVE; organization defaults are UTC/reminders enabled. User, organization and membership commit atomically. Passwords use salted Argon2id (`memoryCost: 19456` KiB, `timeCost: 2`, `parallelism: 1`) via the pinned established library, before entering the transaction. Stored hashes encode their parameters. Hashes, submitted passwords, SQL errors and request bodies never appear in responses/logs.
+
+| Status/code | Meaning |
+|---|---|
+| `422 VALIDATION_ERROR` | Invalid or unexpected fields; optional `error.fields` contains only known field names. |
+| `409 EMAIL_ALREADY_REGISTERED` | Normalized email already exists, including concurrent registrations. This explicit conflict reveals email registration status. |
+| `429 RATE_LIMITED` | More than 10 attempts per IP per 15-minute window; includes `Retry-After: 900`. Invalid attempts count. |
+| `503 SERVICE_UNAVAILABLE` | Two registrations already hashing/persisting in this process; retry later. |
+| `500 INTERNAL_ERROR` | Unexpected hash/persistence failure; safe fixed message and request ID. |
+
+Rate limiting uses the library's in-memory store per app/process; it resets on restart and is not coordinated across replicas. Client IP comes from the socket with `trust proxy: false`; forwarded headers cannot bypass it. Configure an explicitly trusted proxy and shared limiter before multi-instance deployment. The service admits at most two concurrent registrations and never queues passwords. Health endpoints remain independent of this limiter. JSON parsing precedes route limiting; body size remains bounded.
+
+No cookie, session row, bearer token, or automatic sign-in is created. No email is sent. Full FR-01/session-established onboarding remains incomplete until M2. The public endpoint does not authenticate existing cookies; cookie-authenticated CSRF protection is deferred with M2 sessions. Browser access retains configured CORS behavior. Tests are run through the existing guarded `npm run test:integration`; only the marked test database is reset.

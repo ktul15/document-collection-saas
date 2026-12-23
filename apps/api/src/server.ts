@@ -6,6 +6,9 @@ import { createLogger } from './runtime/logger.js';
 import { isMain, startupFailure } from './runtime/main.js';
 import { createShutdown } from './runtime/shutdown.js';
 
+import { createRegistrationService } from './modules/auth/registration-service.js';
+import { createRegistrationStore } from './modules/auth/registration-store.js';
+
 export async function startApi() {
   const logger = createLogger('api');
   let database: ReturnType<typeof createDatabase> | undefined;
@@ -38,6 +41,9 @@ export async function startApi() {
       'request',
       createApp({
         config,
+        registerOwner: createRegistrationService(
+          createRegistrationStore(database.client),
+        ),
         database,
         logger,
         isShuttingDown: shutdown.isShuttingDown,

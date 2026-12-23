@@ -17,6 +17,10 @@ export function dependencies() {
   };
   return {
     config: testConfiguration(),
+    registerOwner:
+      vi.fn<
+        import('../src/modules/auth/registration-service.js').RegisterOwner
+      >(),
     database,
     logger: createLogger('api', (line) => lines.push(line)),
     lines,
