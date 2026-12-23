@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; API/worker configuration, database connectivity/readiness, and safe lifecycle/error handling are available. Issue #5 adds the identity/tenancy Prisma schema and reviewed migrations. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds responsive public routes and an API-backed owner-registration form. Issue #8 adds shared guarded database testing and a Chromium registration smoke. Login/logout, business workflows, and job processing remain unimplemented.
+This repository has a runnable TypeScript web/API scaffold. Read `document-collection-saas-spec.md`, the product and engineering baseline, before implementing features. `README.md` documents setup and commands; `docs/planning/m1/` records the implementation plan and GitHub tracking. A native/local PostgreSQL lifecycle helper is available; API/worker configuration, database connectivity/readiness, and safe lifecycle/error handling are available. Issue #5 adds the identity/tenancy Prisma schema and reviewed migrations. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds responsive public routes and an API-backed owner-registration form. Issue #8 adds shared guarded database testing and a Chromium registration smoke. Issue #9 defines baseline GitHub Actions checks; inspect its actual run before claiming Linux validation. Login/logout, business workflows, and job processing remain unimplemented.
 
 Use the npm workspace layout below; feature modules, infrastructure, and shared packages are introduced as needed:
 
@@ -13,6 +13,7 @@ Use the npm workspace layout below; feature modules, infrastructure, and shared 
 - `packages/shared/`: shared DTOs and validation schemas where useful.
 - `docs/`: architecture, data model, API documentation, and decisions.
 - `infra/postgres/`: isolated local PostgreSQL lifecycle helper and reset-safety tests. Read `docs/development/local-postgresql.md` before database operations.
+- `.github/workflows/ci.yml`: baseline checks on Ubuntu with native PostgreSQL; read `docs/ci/README.md` for stages and permissions.
 - `infra/`: other infrastructure support as needed. Keep sample documents synthetic and clearly marked as demo data.
 
 Use a modular monolith with separate API and worker processes.
