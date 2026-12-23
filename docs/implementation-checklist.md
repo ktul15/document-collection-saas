@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 CI passed actual Actions run 51336676185; final evidence review/merge is pending. Sessions, business workflows, and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 merged in PR #25 after successful PR and dev CI. Issue #10 reconciles documentation and verifies clean setup; final review/merge is pending. Sessions, business workflows, and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
 
 ## Architecture baseline — issue #1
 
@@ -11,7 +11,7 @@
 - [x] Reconcile historical MongoDB guidance: [issue #11](https://github.com/ktul15/document-collection-saas/issues/11) corrected AGENTS.md to PostgreSQL on dev. Issue #1 makes no AGENTS.md changes.
 - [x] Complete senior review/user selection, commit, merge into dev, and record issue #1 completion evidence (PR #13; commit 9a4deaf).
 
-## M1 — 18-hour planning target
+## M1 — 18-hour planning target (pre-merge delivery snapshot)
 
 | Complete | Issue | Delivery evidence required |
 |---|---|---|
@@ -23,8 +23,10 @@
 | [x] | [#6 Owner registration](https://github.com/ktul15/document-collection-saas/issues/6) | Atomic user/organization/owner membership, password hashing, safe responses, validation and rollback tests. No session issued yet. |
 | [x] | [#7 Web shell](https://github.com/ktul15/document-collection-saas/issues/7) | Real registration form states, keyboard/mobile checks, frontend checks; no fabricated authenticated dashboard. |
 | [x] | [#8 Test foundation](https://github.com/ktul15/document-collection-saas/issues/8) | Isolated migrated test database, unsafe-target guards, repeatable unit/integration tests and real registration browser smoke. |
-| [ ] | [#9 Baseline CI](https://github.com/ktul15/document-collection-saas/issues/9) | Actual successful install/generation/migration/lint/typecheck/test/build workflow; state where browser smoke runs. |
+| [x] | [#9 Baseline CI](https://github.com/ktul15/document-collection-saas/issues/9) | Actual successful install/generation/migration/lint/typecheck/test/build workflow; state where browser smoke runs. |
 | [ ] | [#10 Clean setup/handoff](https://github.com/ktul15/document-collection-saas/issues/10) | Reproduce README setup, startup, tests, and builds; record limitations and M2 handoff. |
+
+Issue #10 [clean-checkout evidence](planning/m1/validation-issue-10.md) verifies the technical exit checks; [M2 handoff](planning/m2/handoff.md) preserves incomplete requirements. The table is a pre-merge snapshot; issue/project state in GitHub is authoritative after merge.
 
 M1 closes only when the application starts/builds and meaningful tests run. Documentation completion alone does not satisfy M1. Tests belong with each implementation; #8 supplies shared isolation/orchestration rather than postponing correctness. The [M1 plan](planning/m1/implementation-plan.md) and issue bodies define detailed acceptance criteria.
 
@@ -32,7 +34,7 @@ See the [local PostgreSQL guide](development/local-postgresql.md) and [issue #3 
 
 Issue #4 contracts and evidence are in the [API guide](api.md) and [validation record](planning/m1/validation-issue-4.md). GitHub remains authoritative for review/merge status.
 
-Issue #5 model/workflow/evidence are in [data-model.md](data-model.md), [Prisma setup](development/prisma.md), and [validation](planning/m1/validation-issue-5.md). These schema checks do not complete #6 registration or #8 API/browser orchestration.
+Issue #5 model/workflow/evidence are in [data-model.md](data-model.md), [Prisma setup](development/prisma.md), and [validation](planning/m1/validation-issue-5.md). Issues #6–#9 add registration, UI, shared test orchestration and CI, with their own evidence; none claims full session/tenant/business acceptance.
 
 ## Deferred milestones
 
@@ -49,10 +51,10 @@ All items below remain unimplemented. These are milestone-level checks, not comp
 - [ ] [#16 — M2 local SMTP sink and durable delivery](https://github.com/ktul15/document-collection-saas/issues/16): required before invitation/configured reset acceptance; preserve synthetic send/capture and worker failure/recovery checks.
 - [ ] [#17 — M4 private development storage](https://github.com/ktul15/document-collection-saas/issues/17): required before upload/download acceptance; preserve authenticated/anonymous access, idempotent initialization, restart persistence, and guarded reset checks.
 
-Docker/Compose remains deferred per [ADR 0005](decisions/0005-defer-docker.md); this is a setup sequencing change, not removal of security or persistence requirements. Native services and credentials have not been configured by the planning change.
+Docker/Compose remains deferred per [ADR 0005](decisions/0005-defer-docker.md); this is a setup sequencing change, not removal of security or persistence requirements. Native PostgreSQL is implemented; SMTP and private-storage services remain deferred.
 
 ## Validation record for issue #1
 
 - Design cross-check: specification sections 1, 4, 9, 10, and 17, plus session/security and business-invariant requirements.
 - Planned local checks: `git diff --check`, documentation link/anchor validation, and checklist/issue mapping verification. Record actual results in the PR and issue closure comment.
-- Issue #1 was documentation only: no runtime checks applied to that issue. Issue #2 introduces API scaffold smoke tests; no performance, authorization, transaction, storage, or session behavior has been validated.
+- Issue #1 was documentation only: no runtime checks applied to that issue. That historical architecture-only record does not claim runtime validation. Later issues add registration transactions, real database/browser checks and CI; performance, session authorization and storage behavior remain unvalidated.

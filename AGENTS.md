@@ -7,11 +7,11 @@ This repository has a runnable TypeScript web/API scaffold. Read `document-colle
 Use the npm workspace layout below; feature modules, infrastructure, and shared packages are introduced as needed:
 
 - `apps/web/src/`: React/Vite shell with `app/` routing, `features/auth/` registration, `components/` form primitives, and `api/` registration transport; `apps/web/tests/` contains Vitest/Testing Library form and route tests.
-- `apps/api/src/`: importable app factory, server, `config/`, `middleware/`, health `routes/`, database adapter under `infrastructure/`, `runtime/`, and an idle `worker/` entry point. Domain `modules/` arrive with their features.
+- `apps/api/src/`: importable app factory, server, `config/`, `middleware/`, health `routes/`, database adapter under `infrastructure/`, `runtime/`, and an idle `worker/` entry point. Registration uses `modules/auth/`; additional domain modules arrive with their features.
 - `apps/api/tests/`: deterministic config/middleware/pool/shutdown tests; `integration/` contains separately invoked real PostgreSQL schema checks.
 - `apps/api/prisma/`: schema and reviewed SQL migrations; generated client under `src/generated/prisma/` is ignored and regenerated, not edited.
 - `packages/shared/`: shared DTOs and validation schemas where useful.
-- `docs/`: architecture, data model, API documentation, and decisions.
+- `docs/`: architecture, data model, API/development/testing/CI guides and decisions; read `docs/planning/m2/handoff.md` before M2 implementation.
 - `infra/postgres/`: isolated local PostgreSQL lifecycle helper and reset-safety tests. Read `docs/development/local-postgresql.md` before database operations.
 - `.github/workflows/ci.yml`: baseline checks on Ubuntu with native PostgreSQL; read `docs/ci/README.md` for stages and permissions.
 - `infra/`: other infrastructure support as needed. Keep sample documents synthetic and clearly marked as demo data.

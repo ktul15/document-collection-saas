@@ -2,7 +2,7 @@
 
 ## Objective and exit condition
 
-Deliver the specification’s first 18-hour milestone: runnable workspace, native/local PostgreSQL setup, initial schema/indexes, API routes, UI shell, authentication groundwork, and architecture documentation. The application builds and meaningful tests run against PostgreSQL. Architecture documentation is complete; issue #2 delivered the initial workspace. Remaining tasks retain their own acceptance gates.
+Deliver the specification’s first 18-hour milestone: runnable workspace, native/local PostgreSQL setup, initial schema/indexes, API routes, UI shell, authentication groundwork, and architecture documentation. The application builds and meaningful tests run against PostgreSQL. Issues #1–#9 are merged. Issue #10 verifies the clean setup and M2 handoff; its final review, PR CI and merge remain delivery gates.
 
 ## Scope decisions
 
@@ -52,17 +52,19 @@ Start with architecture, then workspace and native/local PostgreSQL setup. Estab
 - Start every issue in Todo. Move to In Progress when work begins, In Review when a PR and validation evidence exist, and Done only after merge and acceptance criteria pass. Closing a planning issue must not imply implementation is complete.
 - Prefer one focused PR per task; link the issue and include checks performed. Avoid automatic assignment, deadlines, or branch protection changes without a separate requirement.
 
-## Exit checklist
+## Technical exit checklist — evidence verified
 
-- [ ] Fresh lockfile install and native/local PostgreSQL startup documented and verified without Docker.
-- [ ] PostgreSQL migrations and integrity tests pass.
-- [ ] API and worker start; readiness detects database failures.
-- [ ] Real owner registration is atomic, hashes passwords, and returns safe fields.
-- [ ] Responsive registration UI handles loading, validation, and server errors.
-- [ ] Lint, typecheck, tests, production builds, and registration smoke results recorded.
-- [ ] CI is green; README, architecture, data model, API notes, and implementation checklist match actual behavior.
-- [ ] M2 dependencies and incomplete requirements explicitly listed.
+- [x] Fresh lockfile install and native/local PostgreSQL startup documented and verified without Docker.
+- [x] PostgreSQL migrations and integrity tests pass.
+- [x] API and worker start; readiness detects database failures.
+- [x] Real owner registration is atomic, hashes passwords, and returns safe fields.
+- [x] Responsive registration UI handles loading, validation, and server errors.
+- [x] Lint, typecheck, tests, production builds, and registration smoke results recorded.
+- [x] Baseline dev CI is green; README, architecture, data model, API notes, and implementation checklist are reconciled. The issue #10 PR run remains a final merge gate.
+- [x] M2 dependencies and incomplete requirements explicitly listed.
+
+Evidence: [issue #10 clean-checkout record](validation-issue-10.md) and [M2 handoff](../m2/handoff.md). These technical checks do not close the issue/milestone before review, successful PR CI and merge; GitHub remains authoritative for delivery state.
 
 ## Publication status
 
-Created the public [repository](https://github.com/ktul15/document-collection-saas), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), and [issues #1–#10](https://github.com/ktul15/document-collection-saas/issues?q=is%3Aissue+milestone%3A%22M1+%E2%80%94+Foundation+and+authentication+groundwork%22). `issues.json` contains verified issue URLs; issue bodies link their dependencies. The linked [GitHub Project](https://github.com/users/ktul15/projects/17) provides an [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) grouped by Status: Todo → In Progress → In Review → Done. All 10 issues were initially added to Todo with their estimates recorded; consult the board for current status. The repository is public; the project retains its default private visibility. Issues #1 and #2 are complete. Issue #3 is merged with native PostgreSQL setup. Issue #4 is merged. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 CI passed actual Actions run 51336676185; final review/merge and evidence are tracked in GitHub. Consult GitHub for current delivery state.
+Created the public [repository](https://github.com/ktul15/document-collection-saas), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), and [issues #1–#10](https://github.com/ktul15/document-collection-saas/issues?q=is%3Aissue+milestone%3A%22M1+%E2%80%94+Foundation+and+authentication+groundwork%22). `issues.json` contains verified issue URLs; issue bodies link their dependencies. The linked [GitHub Project](https://github.com/users/ktul15/projects/17) provides an [M1 Kanban board](https://github.com/users/ktul15/projects/17/views/1) grouped by Status: Todo → In Progress → In Review → Done. All 10 issues were initially added to Todo with their estimates recorded; consult the board for current status. The repository is public; the project retains its default private visibility. Issues #1 and #2 are complete. Issue #3 is merged with native PostgreSQL setup. Issue #4 is merged. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 merged in PR #25 after green actual CI. Issue #10 verifies clean setup and records the M2 handoff; review/merge state is tracked in GitHub. Consult GitHub for current delivery state.

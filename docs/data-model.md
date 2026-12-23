@@ -1,6 +1,6 @@
 # Identity and tenancy data model
 
-Issue #5 implements the M1 persistence baseline: users, organizations, memberships, and sessions. The [Prisma schema](../apps/api/prisma/schema.prisma) and [reviewed initial SQL](../apps/api/prisma/migrations/202612230001_identity_tenancy/migration.sql) are the source of truth. No registration, session endpoint, or authorization workflow is implemented by this schema.
+Issue #5 implements the M1 persistence baseline: users, organizations, memberships, and sessions. The [Prisma schema](../apps/api/prisma/schema.prisma) and [reviewed initial SQL](../apps/api/prisma/migrations/202612230001_identity_tenancy/migration.sql) are the source of truth. Issue #6 uses these tables for transactional owner registration; the schema alone does not implement an endpoint. Session endpoints and tenant authorization remain M2.
 
 ```mermaid
 erDiagram
@@ -51,3 +51,7 @@ Hash shape is storage groundwork for M2, not a token generator or authentication
 | M6 | Evidence-driven refinements and acceptance/regression verification. |
 
 The full target remains specification section 10 and [ADR 0004](decisions/0004-schema-and-migration-ownership.md). Neither this four-table schema nor passing constraint tests is proof of application tenant isolation. See [Prisma workflows](development/prisma.md) and [issue #5 validation](planning/m1/validation-issue-5.md) for migration/test evidence and limits.
+
+## M1 handoff
+
+[Clean-checkout evidence](planning/m1/validation-issue-10.md) verifies migrations and registration with newly generated local resources. [M2 handoff](planning/m2/handoff.md) preserves the next schema/authorization dependencies. Applied migration history remains immutable; no schema change is part of the M1 handoff.
