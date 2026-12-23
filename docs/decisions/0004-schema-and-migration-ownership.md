@@ -1,6 +1,6 @@
 # ADR 0004: Staged schema and reviewed migrations
 
-**Status:** Accepted design; migrations not yet created.  
+**Status:** Accepted design; issue #5 implements the M1 identity/tenancy migration.
 **Source:** Specification sections 9, 10, 14, and 15; issue #1.
 
 ## Context
@@ -33,3 +33,7 @@ Each feature issue owns its migration, required data/backfill handling, and test
 ## Validation
 
 Issue #5 must apply migrations to a fresh database, verify repeat application is a no-op, and test constraints/rollback. Later milestones test their relational and concurrency requirements. No migration or database command has run for this documentation-only issue.
+
+## M1 delivery evidence
+
+Issue #5 adds users, organizations, OWNER/STAFF memberships, and sessions; CLIENT stays unavailable until M2 adds its client relation. See [data model](../data-model.md), [workflow/guarded test setup](../development/prisma.md), and [validation](../planning/m1/validation-issue-5.md). The typed client shares the existing runtime pool, and migrations remain explicit.

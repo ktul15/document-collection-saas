@@ -11,3 +11,6 @@ test-results/
 # Local infrastructure data; service setup is staged by milestone.
 /infra/data/
 /.local/
+
+# Prisma client source is regenerated from the reviewed schema.
+/apps/api/src/generated/prisma/

@@ -1,3 +1,5 @@
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../generated/prisma/client.js';
 import pg from 'pg';
 import type { RuntimeConfig } from '../../config/environment.js';
 import type { Logger } from '../../runtime/logger.js';
@@ -7,10 +9,14 @@ export interface Database {
   close(this: void): Promise<void>;
 }
 
+export interface Persistence extends Database {
+  readonly client: PrismaClient;
+}
+
 export function createDatabase(
   config: RuntimeConfig,
   logger: Logger,
-): Database {
+): Persistence {
   const pool = new pg.Pool({
     connectionString: config.databaseUrl,
     max: 2,
@@ -22,10 +28,19 @@ export function createDatabase(
     options: '',
   });
   pool.on('error', () => logger('error', 'database.pool_error'));
+  const client = new PrismaClient({
+    adapter: new PrismaPg(pool, {
+      disposeExternalPool: false,
+      onConnectionError: () => logger('error', 'database.pool_error'),
+    }),
+    errorFormat: 'minimal',
+    log: [],
+  });
   let closing = false;
   let pending: Promise<void> | undefined;
   let ended: Promise<void> | undefined;
   return {
+    client,
     check() {
       if (closing) return Promise.reject(new Error('Database is closing.'));
       // Collapse concurrent readiness calls into one bounded pool query.
@@ -39,7 +54,13 @@ export function createDatabase(
     },
     close() {
       closing = true;
-      ended ??= pool.end();
+      ended ??= (async () => {
+        try {
+          await client.$disconnect();
+        } finally {
+          await pool.end();
+        }
+      })();
       return ended;
     },
   };

@@ -1,6 +1,6 @@
 # Local PostgreSQL development
 
-Issue #3 uses a dedicated native PostgreSQL cluster, without Docker. It reuses installed binaries and does not start/stop Postgres.app GUI databases, Homebrew services, or another project's instance. Issue #4 API/worker entry points load the root environment and probe PostgreSQL; Prisma schema/migrations still arrive in #5. See the [API guide](../api.md) for readiness and shutdown.
+Issue #3 uses a dedicated native PostgreSQL cluster, without Docker. It reuses installed binaries and does not start/stop Postgres.app GUI databases, Homebrew services, or another project's instance. Issue #4 API/worker entry points load the root environment and probe PostgreSQL; Issue #5 adds identity schema/migrations through the [Prisma workflow](prisma.md). See the [API guide](../api.md) for readiness and shutdown.
 
 ## Prerequisites
 
@@ -77,7 +77,7 @@ npm run db:reset -- --confirm=document_collection_dev
 
 Reset recreates only the fixed development database in the marked cluster; it does not remove the cluster or affect other databases. The exact confirmation is required, `NODE_ENV=production` in the helper process environment is rejected (the helper does not load `.env`), and the managed-server identity is verified before DROP/CREATE. There is no arbitrary URL, host, database, or data-path argument. Refusal cases are automated tests. The destructive success path was deliberately not executed against the development database during issue #3 verification.
 
-Do not bypass a marker/path/ownership error by editing it or deleting `.local/`. A moved/copied checkout or missing metadata requires deliberate recovery/export, not automatic reset. Database migrations and shadow database permissions are designed in #5; `dcs_dev` intentionally lacks CREATEDB, so use an explicitly provisioned project shadow database if Prisma requires one.
+Do not bypass a marker/path/ownership error by editing it or deleting `.local/`. A moved/copied checkout or missing metadata requires deliberate recovery/export, not automatic reset. Issue #5 provides `npm run db:prepare-tests` for marked test/shadow databases. `dcs_dev` still lacks CREATEDB; the dedicated shadow is configured explicitly. The separate integration command can reset only its restricted test schema; it never calls this development reset.
 
 ## Troubleshooting and handoff
 
@@ -87,4 +87,4 @@ Do not bypass a marker/path/ownership error by editing it or deleting `.local/`.
 - **Authentication failure:** ensure private passfiles exist and have mode 600. Rerun setup for this marked project cluster; never replace system authentication rules with trust.
 - **Existing `.env`:** preserve it and merge the generated local URL deliberately. No application readiness is claimed merely because the helper's DB check passes.
 
-See the [issue #3 validation record](../planning/m1/validation-issue-3.md) for actual checks. Issue #4 provides application config/readiness, #5 owns schema/migrations, and #8 supplies isolated integration-test database orchestration. Never run tests/seeds/reset against production or unrelated databases. SMTP/email remains [M2 #16](https://github.com/ktul15/document-collection-saas/issues/16); private storage remains [M4 #17](https://github.com/ktul15/document-collection-saas/issues/17). Neither is needed for this local database setup.
+See the [issue #3 validation record](../planning/m1/validation-issue-3.md) for actual checks. Issue #4 provides application config/readiness, #5 provides schema/migrations and guarded schema verification, and #8 supplies isolated integration-test database orchestration. Never run tests/seeds/reset against production or unrelated databases. SMTP/email remains [M2 #16](https://github.com/ktul15/document-collection-saas/issues/16); private storage remains [M4 #17](https://github.com/ktul15/document-collection-saas/issues/17). Neither is needed for this local database setup.
