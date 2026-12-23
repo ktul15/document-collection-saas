@@ -11,7 +11,7 @@ npm test
 npm run test:e2e
 ```
 
-Browser installation downloads the Chromium version required by pinned Playwright; repeat after Playwright upgrades. CI installs Chromium with Linux system dependencies; see [the CI guide](../ci/README.md) for native provisioning and actual-run requirements. Current process-group orchestration is designed for POSIX systems and validated on macOS; Windows is not supported by this runner.
+Browser installation downloads the Chromium version required by pinned Playwright; repeat after Playwright upgrades. CI installs Chromium with Linux system dependencies; see [the CI guide](../ci/README.md) for native provisioning and actual-run requirements. Current process-group orchestration is designed for POSIX systems and validated on macOS and Ubuntu 24.04 CI; Windows is not supported by this runner.
 
 ## Commands and prerequisites
 

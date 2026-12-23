@@ -2,7 +2,7 @@
 
 A multi-tenant document collection and review application for small bookkeeping and accounting firms.
 
-**Status:** Responsive web shell and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Issue #5 adds identity/tenancy schema, reviewed Prisma migrations, and guarded PostgreSQL tests. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds a responsive owner-registration form and public/layout-preview routes. Issue #8 adds repeatable PostgreSQL testing and an automated Chromium registration smoke. Issue #9 defines baseline GitHub Actions checks; remote verification is pending. Login/logout, business workflows, and job processing remain unimplemented.
+**Status:** Responsive web shell and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Issue #5 adds identity/tenancy schema, reviewed Prisma migrations, and guarded PostgreSQL tests. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds a responsive owner-registration form and public/layout-preview routes. Issue #8 adds repeatable PostgreSQL testing and an automated Chromium registration smoke. Issue #9 adds baseline GitHub Actions checks, verified on Ubuntu 24.04 with native PostgreSQL and Chromium. Login/logout, business workflows, and job processing remain unimplemented.
 
 ## Requirements and setup
 
@@ -106,4 +106,4 @@ See [the test guide](docs/testing/README.md) and [issue #8 validation](docs/plan
 
 [GitHub Actions CI](.github/workflows/ci.yml) checks every PR to `dev`/`main` (including documentation-only changes), pushes to those branches, and manual runs. It uses pinned Node/npm and SHA-pinned official actions, creates an isolated native PostgreSQL 18 cluster on Ubuntu 24.04, and runs schema validation/migrations, formatting, lint, typecheck, deterministic/PostgreSQL tests, production builds, and Chromium registration smoke. No repository secrets, external database or Docker setup is required. Cleanup stops only the marked disposable cluster.
 
-See [CI design and troubleshooting](docs/ci/README.md) and [issue #9 validation](docs/planning/m1/validation-issue-9.md). The workflow is implemented locally; an actual Actions run must be inspected after the reviewed branch is pushed before issue #9 is completed. Branch protection and deployment are not configured here.
+See [CI design and troubleshooting](docs/ci/README.md) and [issue #9 validation](docs/planning/m1/validation-issue-9.md). The [verified PR run](https://github.com/ktul15/document-collection-saas/actions/runs/51336676185) passed all stages on Ubuntu 24.04 with PostgreSQL 18.7 and Chromium. Branch protection and deployment are not configured here.
