@@ -9,3 +9,8 @@ export function verificationSettings(): {
   testUrl: string;
 };
 export function main(args: string[]): Promise<void>;
+
+export function withTestDatabase(
+  action: (env: Record<string, string>, signal: AbortSignal) => Promise<void>,
+  signal?: AbortSignal,
+): Promise<void>;

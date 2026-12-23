@@ -17,7 +17,7 @@
     "build": "npm run build --workspaces",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test:infra && npm run test --workspaces",
+    "test": "npm run test:unit && npm run test:integration",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:setup": "node infra/postgres/local-db.js setup",
@@ -38,7 +38,10 @@
     "prisma:status": "node infra/postgres/prisma.js status",
     "prisma:new": "node infra/postgres/prisma.js new",
     "test:integration": "node infra/postgres/prisma.js integration",
-    "postinstall": "npm run prisma:generate"
+    "postinstall": "npm run prisma:generate",
+    "test:unit": "npm run test:infra && npm run test --workspaces",
+    "test:e2e": "node infra/postgres/browser-tests.js",
+    "test:browser:install": "npm exec --workspace @document-collection/api -- playwright install chromium"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

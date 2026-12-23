@@ -35,6 +35,7 @@ export default defineConfig([
     files: [
       'apps/api/**/*.ts',
       'apps/web/vite.config.ts',
+      'apps/web/vite.e2e.config.ts',
       'apps/web/vitest.config.ts',
     ],
     languageOptions: { globals: globals.node },

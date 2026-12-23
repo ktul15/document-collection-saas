@@ -2,7 +2,7 @@
 
 A multi-tenant document collection and review application for small bookkeeping and accounting firms.
 
-**Status:** Responsive web shell and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Issue #5 adds identity/tenancy schema, reviewed Prisma migrations, and guarded PostgreSQL tests. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds a responsive owner-registration form and public/layout-preview routes. Login/logout, business workflows, and job processing remain unimplemented.
+**Status:** Responsive web shell and isolated native PostgreSQL setup are available. Issue #4 adds configuration, database-aware health endpoints, safe API errors/logging, and an idle worker entry point. Issue #5 adds identity/tenancy schema, reviewed Prisma migrations, and guarded PostgreSQL tests. Issue #6 adds transactional owner registration without session issuance. Issue #7 adds a responsive owner-registration form and public/layout-preview routes. Issue #8 adds repeatable PostgreSQL testing and an automated Chromium registration smoke. Login/logout, business workflows, and job processing remain unimplemented.
 
 ## Requirements and setup
 
@@ -38,7 +38,7 @@ Run from the repository root:
 | `npm run build`                                        | Type-check/build web assets and compile API source.                                  |
 | `npm run lint`                                         | Lint both workspaces and root JavaScript configuration; warnings fail.               |
 | `npm run typecheck`                                    | Check web/browser, Vite/Node configuration, API, and test types without emitting.    |
-| `npm test`                                             | Run infrastructure safety tests and API smoke tests once; failures propagate.        |
+| `npm test`                                             | Run deterministic suites followed by guarded PostgreSQL integration tests.           |
 | `npm run prisma:generate`                              | Regenerate ignored typed Prisma client without connecting to PostgreSQL.             |
 | `npm run prisma:deploy` / `prisma:status`              | Apply/check reviewed migrations on the guarded local development target.             |
 | `npm run test:integration`                             | Reset only the marked test schema, apply migrations, and run real PostgreSQL checks. |
@@ -49,7 +49,7 @@ Run from the repository root:
 | `npm run start --workspace @document-collection/api`   | Start compiled API after a build.                                                    |
 | `npm run preview --workspace @document-collection/web` | Preview built web assets on `127.0.0.1:4173`.                                        |
 
-The root `test` script runs infrastructure safety tests and frontend form/route tests and API configuration/middleware/pool/shutdown/registration tests. They do not require a running PostgreSQL instance. Use `npm run test:infra` for just the local database helper guards and `npm run db:check` for real database readiness/authentication. A separate guarded PostgreSQL schema/registration integration suite now runs with `npm run test:integration`; it resets only its marked test schema. Frontend Vitest/Testing Library tests cover registration form states and route placeholders; full API/browser orchestration remains #8. Add relevant tests alongside features; #8 supplies shared database isolation and browser smoke infrastructure.
+The root `test` script runs deterministic infrastructure/frontend/API tests followed by real PostgreSQL integration tests; it now requires the marked local database. Use `npm run test:unit` for database-independent checks. Use `npm run test:infra` for just the local database helper guards and `npm run db:check` for real database readiness/authentication. A separate guarded PostgreSQL schema/registration integration suite now runs with `npm run test:integration`; it resets only its marked test schema. Frontend Vitest/Testing Library tests cover registration form states and route placeholders; the guarded Chromium smoke is available through `npm run test:e2e`. See the [test guide](docs/testing/README.md) for setup, isolation, browser installation, and cleanup.
 
 Use `npm run dev --workspace @document-collection/web` or `npm run dev --workspace @document-collection/api` to run one application. Run `npm run worker` in a separate terminal; root `dev` deliberately starts only web/API. API and worker both handle Ctrl+C/SIGTERM with bounded cleanup. The root lockfile owns dependency resolution for both workspaces; clean installs generate the ignored Prisma client without a database connection. Dependencies are saved exactly; TypeScript 6.0.3 is selected because the pinned TypeScript ESLint parser supports versions below 6.1. Registry peer compatibility and actual build/type/lint checks determine upgrades.
 
@@ -94,4 +94,10 @@ The web shell provides `/`, `/register`, `/login`, `/staff`, `/client`, and a no
 
 Production hosting must route `/api/*` to the API before the SPA fallback, serve static assets normally, and rewrite other frontend paths to `index.html` for direct React Router navigation. Vite's dev proxy is not included in the production build. `npm run preview --workspace @document-collection/web` serves static output only and does not provide an API proxy. No external deployment was performed.
 
-`npm test` now includes both workspace suites; `npm run test --workspace @document-collection/web` runs only frontend tests. [Issue #7 validation](docs/planning/m1/validation-issue-7.md) records the browser smoke, commands, and platform limitations. The narrow frontend Zod schema mirrors the API's registration rules; keep both aligned until a shared DTO package is justified. No query-cache persistence or credential storage is configured.
+`npm test` includes both workspace suites plus PostgreSQL integration; `npm run test --workspace @document-collection/web` runs only frontend tests. [Issue #7 validation](docs/planning/m1/validation-issue-7.md) records the browser smoke, commands, and platform limitations. The narrow frontend Zod schema mirrors the API's registration rules; keep both aligned until a shared DTO package is justified. No query-cache persistence or credential storage is configured.
+
+## Automated browser smoke
+
+After `npm run db:setup` and `npm run db:prepare-tests`, run `npm run test:browser:install` once for the pinned Chromium binary, then `npm run test:e2e`. The wrapper applies fresh test migrations, builds the application, starts dedicated servers on ports 4318/4178, verifies persisted registration, and cleans up. It never reuses a development server. Do not export development DATABASE_URL into this command. Both `npm test` and browser smoke are destructive only to the marked test schema. Browser smoke remains a separate command, not part of `npm test`.
+
+See [the test guide](docs/testing/README.md) and [issue #8 validation](docs/planning/m1/validation-issue-8.md). CI provisioning remains #9; full lifecycle acceptance remains M6.
