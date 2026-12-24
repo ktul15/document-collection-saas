@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 merged in PR #25 after successful PR and dev CI. Issue #10 completed clean setup/handoff in PR #26; M1 issues #1–#10 and milestone #1 are closed. Issue #28 adds session APIs/CSRF and authenticated registration; scoped business workflows and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 merged in PR #25 after successful PR and dev CI. Issue #10 completed clean setup/handoff in PR #26; M1 issues #1–#10 and milestone #1 are closed. Issues #28–#30 implement session APIs/CSRF, current-user workspaces, client membership constraints and security audits. Issue #31 implements workspace/member authorization locally, pending final review and delivery. Client CRUD, invitations, document workflows and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
 
 ## Architecture baseline — issue #1
 
@@ -38,9 +38,9 @@ Issue #5 model/workflow/evidence are in [data-model.md](data-model.md), [Prisma 
 
 ## Deferred milestones
 
-Milestone-level checks below remain incomplete. Issue #28 implements session lifecycle, CSRF and authenticated registration; remaining M2 business workflows are still unimplemented. These are not complete milestone acceptance claims. Linked service follow-up issues preserve the setup requirements deferred from M1.
+Milestone-level checks below remain incomplete. Issues #28–#30 implement sessions/CSRF, workspace discovery, client membership constraints and transactional audits. Issue #31 adds workspace role policies and revocation locally; its delivery gates remain pending. These are not complete milestone acceptance claims. Linked service follow-up issues preserve the setup requirements deferred from M1.
 
-- [ ] **M2 — Identity and client access:** Issue #28 implements session lifecycle and authenticated registration; remaining work includes full auth/workspace UI, current-user workspaces, membership/role policies, invitations, client management, configured password reset, security-action audits, synthetic seeds, and tenant/client isolation tests. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and local SMTP sink integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
+- [ ] **M2 — Identity and client access:** Issues #28–#30 implement session lifecycle, authenticated registration, current-user workspaces, client constraints and transactional security audits; #31 adds locally validated workspace/member role policies and revocation pending delivery. Remaining work includes full auth/workspace UI, invitations, client management, configured password reset, audit-history API/UI, synthetic seeds and cross-feature tenant/client isolation acceptance. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and local SMTP sink integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
 - [ ] **M3 — Requests:** Template editor, immutable request item snapshots, manual requests and idempotency, state transitions, activity/audit views, lists/details, and basic dashboard; add asynchronous new-request notifications to the M2 delivery foundation. Introduce required schema with each feature.
 - [ ] **M4 — Manual lifecycle:** Private development storage setup/verification, client portal, bounded validated private uploads/downloads, immutable versions, rejection/replacement, approval/completion, cancellation, storage/DB failure reconciliation, negative authorization and concurrent transition tests; extend asynchronous delivery with rejection notifications. Demonstrate the complete manual lifecycle before proceeding.
 - [ ] **M5 — Automation:** Monthly rules with durable cursors and duplicate prevention, extend the M2 durable delivery foundation for reminders, reminder eligibility, bounded retries and recovery, expiry/orphan maintenance execution, and operational visibility. Preserve at-least-once email limitations.
@@ -60,3 +60,13 @@ Docker/Compose remains deferred per [ADR 0005](decisions/0005-defer-docker.md); 
 - Issue #1 was documentation only: no runtime checks applied to that issue. That historical architecture-only record does not claim runtime validation. Later issues add registration transactions, real database/browser checks and CI; performance, session authorization and storage behavior remain unvalidated.
 
 Issue #28 implementation evidence and remaining boundaries are recorded in [session validation](planning/m2/validation-issue-28.md); its GitHub review/merge state is authoritative.
+
+
+## Workspace authorization — issue #31
+
+- [x] Persisted usable-membership checks, archived-contact exclusion, role-safe workspace context and owner-only settings/team listing.
+- [x] Owner/staff contact revocation, owner-only staff revocation, last-owner refusal and preserved unrelated workspace sessions.
+- [x] Atomic sanitized business audits, strict validation and focused real PostgreSQL rollback/tenant/concurrency tests.
+- [ ] Complete senior review/user fix selection, actual PR CI, merge to dev and GitHub issue/project completion. See [validation](planning/m2/validation-issue-31.md).
+
+No client CRUD, invitation/reactivation endpoint, owner transfer, frontend administration, file/download or full M2 acceptance claim is made by #31.

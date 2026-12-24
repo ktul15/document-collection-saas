@@ -3,6 +3,11 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  FORBIDDEN: { status: 403, message: 'This action is not permitted.' },
+  LAST_OWNER_REQUIRED: {
+    status: 409,
+    message: 'The last owner must retain access.',
+  },
   UNAUTHENTICATED: { status: 401, message: 'Sign in to continue.' },
   INVALID_CREDENTIALS: {
     status: 401,

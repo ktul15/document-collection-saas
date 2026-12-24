@@ -1,3 +1,4 @@
+import { usableMembership } from '../../middleware/workspace-authorization.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { parseAuditEvent, type AuditEventInput } from './audit-events.js';
 
@@ -27,12 +28,8 @@ export async function recordAccountEvent(
 ) {
   const memberships = await tx.membership.findMany({
     where: {
+      ...usableMembership,
       userId,
-      status: 'ACTIVE',
-      OR: [
-        { role: { in: ['OWNER', 'STAFF'] } },
-        { role: 'CLIENT', client: { archivedAt: null } },
-      ],
     },
     select: { organizationId: true },
     orderBy: { organizationId: 'asc' },

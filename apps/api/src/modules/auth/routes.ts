@@ -27,9 +27,9 @@ export function authRoutes(
   sessions: SessionService,
   config: RuntimeConfig,
   logger: Logger,
+  security = createAuthSecurity(config, sessions),
 ) {
   const router = Router();
-  const security = createAuthSecurity(config, sessions);
   router.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
