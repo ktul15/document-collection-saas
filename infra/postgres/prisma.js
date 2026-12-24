@@ -364,6 +364,97 @@ export async function withTestDatabase(action, signal) {
     );
     if (before !== after)
       throw new ToolingError('Migration reapplication changed history.');
+    // Upgrade a populated historical M1 database while holding the same lock.
+    await client.query(
+      'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
+    );
+    await client.query(
+      readFileSync(
+        join(
+          root,
+          'apps/api/prisma/migrations/202612230001_identity_tenancy/migration.sql',
+        ),
+        'utf8',
+      ),
+    );
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'resolve',
+        '--applied',
+        '202612230001_identity_tenancy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
+    const fixture = await client.query(`
+      WITH u AS (
+        INSERT INTO users(normalized_email,display_name,password_hash)
+        VALUES('upgrade@example.test','Synthetic Upgrade Owner','SYNTHETIC_HASH_ONLY') RETURNING id
+      ), o AS (
+        INSERT INTO organizations(name) VALUES('Synthetic Upgrade Firm') RETURNING id
+      ), m AS (
+        INSERT INTO memberships(user_id,organization_id,role)
+        SELECT u.id,o.id,'OWNER' FROM u,o RETURNING id,user_id,organization_id
+      ), s AS (
+        INSERT INTO sessions(user_id,token_hash,expires_at)
+        SELECT user_id,repeat('e',64),now()+interval '1 day' FROM m RETURNING id
+      ) SELECT m.id AS membership_id,m.user_id,m.organization_id,s.id AS session_id FROM m,s
+    `);
+    const snapshot = JSON.stringify(
+      (
+        await client.query(`SELECT
+      (SELECT row_to_json(u) FROM users u) AS u,
+      (SELECT row_to_json(o) FROM organizations o) AS o,
+      (SELECT row_to_json(s) FROM sessions s) AS s,
+      (SELECT to_jsonb(m) - 'client_id' FROM memberships m) AS m`)
+      ).rows,
+    );
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
+    const upgraded = await client.query(
+      'SELECT id AS membership_id,user_id,organization_id,role,status,client_id FROM memberships',
+    );
+    const preserved = JSON.stringify(
+      (
+        await client.query(`SELECT
+      (SELECT row_to_json(u) FROM users u) AS u,
+      (SELECT row_to_json(o) FROM organizations o) AS o,
+      (SELECT row_to_json(s) FROM sessions s) AS s,
+      (SELECT to_jsonb(m) - 'client_id' FROM memberships m) AS m`)
+      ).rows,
+    );
+    const membership = upgraded.rows[0];
+    if (
+      snapshot !== preserved ||
+      upgraded.rowCount !== 1 ||
+      membership.role !== 'OWNER' ||
+      membership.status !== 'ACTIVE' ||
+      membership.client_id !== null ||
+      Object.entries(fixture.rows[0]).some(
+        ([key, value]) => key !== 'session_id' && membership[key] !== value,
+      )
+    )
+      throw new ToolingError(
+        'Populated M1 upgrade did not preserve identity/session data.',
+      );
+    await client.query(
+      'TRUNCATE TABLE sessions, memberships, clients, organizations, users',
+    );
+    console.info('Clean replay, no-op deploy and populated M1 upgrade passed.');
+
     if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
     migrated = true;
     await action(
@@ -379,7 +470,7 @@ export async function withTestDatabase(action, signal) {
             // Cleanup is confined to the same identity-verified, exclusively locked test DB.
             if (migrated)
               await client.query(
-                'TRUNCATE TABLE sessions, memberships, organizations, users',
+                'TRUNCATE TABLE sessions, memberships, clients, organizations, users',
               );
           } finally {
             await client.query('SELECT pg_advisory_unlock(687450005)');

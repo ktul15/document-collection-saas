@@ -58,6 +58,7 @@ export async function clearTestData(
   await persistence.client.$transaction([
     persistence.client.session.deleteMany(),
     persistence.client.membership.deleteMany(),
+    persistence.client.client.deleteMany(),
     persistence.client.user.deleteMany(),
     persistence.client.organization.deleteMany(),
   ]);
