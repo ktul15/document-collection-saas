@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 merged in PR #25 after successful PR and dev CI. Issue #10 reconciles documentation and verifies clean setup; final review/merge is pending. Sessions, business workflows, and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 merged in PR #25 after successful PR and dev CI. Issue #10 completed clean setup/handoff in PR #26; M1 issues #1–#10 and milestone #1 are closed. Issue #28 adds session APIs/CSRF and authenticated registration; scoped business workflows and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
 
 ## Architecture baseline — issue #1
 
@@ -11,7 +11,7 @@
 - [x] Reconcile historical MongoDB guidance: [issue #11](https://github.com/ktul15/document-collection-saas/issues/11) corrected AGENTS.md to PostgreSQL on dev. Issue #1 makes no AGENTS.md changes.
 - [x] Complete senior review/user selection, commit, merge into dev, and record issue #1 completion evidence (PR #13; commit 9a4deaf).
 
-## M1 — 18-hour planning target (pre-merge delivery snapshot)
+## M1 — 18-hour planning target (completed in PR #26)
 
 | Complete | Issue | Delivery evidence required |
 |---|---|---|
@@ -24,11 +24,11 @@
 | [x] | [#7 Web shell](https://github.com/ktul15/document-collection-saas/issues/7) | Real registration form states, keyboard/mobile checks, frontend checks; no fabricated authenticated dashboard. |
 | [x] | [#8 Test foundation](https://github.com/ktul15/document-collection-saas/issues/8) | Isolated migrated test database, unsafe-target guards, repeatable unit/integration tests and real registration browser smoke. |
 | [x] | [#9 Baseline CI](https://github.com/ktul15/document-collection-saas/issues/9) | Actual successful install/generation/migration/lint/typecheck/test/build workflow; state where browser smoke runs. |
-| [ ] | [#10 Clean setup/handoff](https://github.com/ktul15/document-collection-saas/issues/10) | Reproduce README setup, startup, tests, and builds; record limitations and M2 handoff. |
+| [x] | [#10 Clean setup/handoff](https://github.com/ktul15/document-collection-saas/issues/10) | Reproduce README setup, startup, tests, and builds; record limitations and M2 handoff. |
 
-Issue #10 [clean-checkout evidence](planning/m1/validation-issue-10.md) verifies the technical exit checks; [M2 handoff](planning/m2/handoff.md) preserves incomplete requirements. The table is a pre-merge snapshot; issue/project state in GitHub is authoritative after merge.
+Issue #10 [clean-checkout evidence](planning/m1/validation-issue-10.md) verifies the technical exit checks; [M2 handoff](planning/m2/handoff.md) preserves incomplete requirements. M1 is complete; issue/project state in GitHub remains authoritative for subsequent work.
 
-M1 closes only when the application starts/builds and meaningful tests run. Documentation completion alone does not satisfy M1. Tests belong with each implementation; #8 supplies shared isolation/orchestration rather than postponing correctness. The [M1 plan](planning/m1/implementation-plan.md) and issue bodies define detailed acceptance criteria.
+M1 was closed after startup/build and meaningful test evidence passed. Documentation completion alone does not satisfy M1. Tests belong with each implementation; #8 supplies shared isolation/orchestration rather than postponing correctness. The [M1 plan](planning/m1/implementation-plan.md) and issue bodies define detailed acceptance criteria.
 
 See the [local PostgreSQL guide](development/local-postgresql.md) and [issue #3 validation](planning/m1/validation-issue-3.md) for the setup evidence delivered in PR #19. Issue #4 review/merge status remains authoritative in GitHub.
 
@@ -38,9 +38,9 @@ Issue #5 model/workflow/evidence are in [data-model.md](data-model.md), [Prisma 
 
 ## Deferred milestones
 
-All items below remain unimplemented. These are milestone-level checks, not completed acceptance claims. Linked service follow-up issues preserve the setup requirements deferred from M1.
+Milestone-level checks below remain incomplete. Issue #28 implements session lifecycle, CSRF and authenticated registration; remaining M2 business workflows are still unimplemented. These are not complete milestone acceptance claims. Linked service follow-up issues preserve the setup requirements deferred from M1.
 
-- [ ] **M2 — Identity and client access:** Full session lifecycle, current-user workspaces, membership/role policies, invitations, client management, session establishment after registration, conditional password reset, security-action audits, synthetic seeds, and tenant/client isolation tests. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and local SMTP sink integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
+- [ ] **M2 — Identity and client access:** Issue #28 implements session lifecycle and authenticated registration; remaining work includes full auth/workspace UI, current-user workspaces, membership/role policies, invitations, client management, configured password reset, security-action audits, synthetic seeds, and tenant/client isolation tests. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and local SMTP sink integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
 - [ ] **M3 — Requests:** Template editor, immutable request item snapshots, manual requests and idempotency, state transitions, activity/audit views, lists/details, and basic dashboard; add asynchronous new-request notifications to the M2 delivery foundation. Introduce required schema with each feature.
 - [ ] **M4 — Manual lifecycle:** Private development storage setup/verification, client portal, bounded validated private uploads/downloads, immutable versions, rejection/replacement, approval/completion, cancellation, storage/DB failure reconciliation, negative authorization and concurrent transition tests; extend asynchronous delivery with rejection notifications. Demonstrate the complete manual lifecycle before proceeding.
 - [ ] **M5 — Automation:** Monthly rules with durable cursors and duplicate prevention, extend the M2 durable delivery foundation for reminders, reminder eligibility, bounded retries and recovery, expiry/orphan maintenance execution, and operational visibility. Preserve at-least-once email limitations.
@@ -58,3 +58,5 @@ Docker/Compose remains deferred per [ADR 0005](decisions/0005-defer-docker.md); 
 - Design cross-check: specification sections 1, 4, 9, 10, and 17, plus session/security and business-invariant requirements.
 - Planned local checks: `git diff --check`, documentation link/anchor validation, and checklist/issue mapping verification. Record actual results in the PR and issue closure comment.
 - Issue #1 was documentation only: no runtime checks applied to that issue. That historical architecture-only record does not claim runtime validation. Later issues add registration transactions, real database/browser checks and CI; performance, session authorization and storage behavior remain unvalidated.
+
+Issue #28 implementation evidence and remaining boundaries are recorded in [session validation](planning/m2/validation-issue-28.md); its GitHub review/merge state is authoritative.

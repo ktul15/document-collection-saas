@@ -6,6 +6,8 @@ import { createLogger } from './runtime/logger.js';
 import { isMain, startupFailure } from './runtime/main.js';
 import { createShutdown } from './runtime/shutdown.js';
 
+import { createSessionService } from './modules/auth/session-service.js';
+import { createPasswordWork } from './modules/auth/password-work.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
 import { createRegistrationStore } from './modules/auth/registration-store.js';
 
@@ -17,6 +19,7 @@ export async function startApi() {
     const config = loadConfiguration();
     database = createDatabase(config, logger);
     const connection = database;
+    const passwordWork = createPasswordWork();
     const shutdown = createShutdown({
       logger,
       timeoutMs: config.shutdownTimeoutMs,
@@ -43,6 +46,14 @@ export async function startApi() {
         config,
         registerOwner: createRegistrationService(
           createRegistrationStore(database.client),
+          undefined,
+          passwordWork,
+          config.sessionTtlSeconds,
+        ),
+        sessions: createSessionService(
+          database.client,
+          config.sessionTtlSeconds,
+          passwordWork,
         ),
         database,
         logger,

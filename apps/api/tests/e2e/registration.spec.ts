@@ -37,7 +37,7 @@ test('owner registration persists through the real UI/API on a mobile viewport',
     await expect(
       page.getByRole('heading', { name: 'Your workspace starts here.' }),
     ).toBeVisible();
-    await expect(page.getByText('You are not signed in.')).toBeVisible();
+    await expect(page.getByText('You are signed in.')).toBeVisible();
     const user = await persistence.client.user.findUniqueOrThrow({
       where: { email: fixture.email },
       include: { memberships: { include: { organization: true } } },
@@ -52,9 +52,27 @@ test('owner registration persists through the real UI/API on a mobile viewport',
     expect(await persistence.client.user.count()).toBe(1);
     expect(await persistence.client.organization.count()).toBe(1);
     expect(await persistence.client.membership.count()).toBe(1);
-    expect(await persistence.client.session.count()).toBe(0);
-    expect(await context.cookies()).toHaveLength(0);
+    expect(await persistence.client.session.count()).toBe(1);
+    expect(
+      (await context.cookies()).find((cookie) => cookie.name === 'dcs_session'),
+    ).toMatchObject({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'Lax',
+      path: '/',
+    });
     await page.reload();
+    const identity = await page.evaluate(async () => {
+      const response = await fetch('/api/v1/auth/me', {
+        credentials: 'include',
+      });
+      return {
+        status: response.status,
+        body: (await response.json()) as unknown,
+      };
+    });
+    expect(identity.status).toBe(200);
+    expect(identity.body).toMatchObject({ user: { email: fixture.email } });
     await page.getByLabel('Your name').fill(fixture.name);
     await page.getByLabel('Work email').fill(fixture.email);
     await page.getByLabel('Organization name').fill(fixture.organizationName);
@@ -73,6 +91,36 @@ test('owner registration persists through the real UI/API on a mobile viewport',
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
+    const lifecycle = await page.evaluate(
+      async (credentials) => {
+        async function mutate(path: string, body?: object) {
+          const bootstrap = await fetch('/api/v1/auth/csrf', {
+            credentials: 'include',
+          });
+          const { csrfToken } = (await bootstrap.json()) as {
+            csrfToken: string;
+          };
+          return fetch(`/api/v1/auth/${path}`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': csrfToken,
+            },
+            ...(body ? { body: JSON.stringify(body) } : {}),
+          });
+        }
+        const login = await mutate('login', credentials);
+        const logout = await mutate('logout');
+        const me = await fetch('/api/v1/auth/me', { credentials: 'include' });
+        return { login: login.status, logout: logout.status, me: me.status };
+      },
+      { email: fixture.email, password: fixture.password },
+    );
+    expect(lifecycle).toEqual({ login: 200, logout: 204, me: 401 });
+    expect(
+      await persistence.client.session.count({ where: { revokedAt: null } }),
+    ).toBe(0);
   } finally {
     try {
       await clearTestData(persistence);

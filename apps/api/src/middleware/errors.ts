@@ -3,14 +3,24 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
-  VALIDATION_ERROR: { status: 422, message: 'Registration input is invalid.' },
+  UNAUTHENTICATED: { status: 401, message: 'Sign in to continue.' },
+  INVALID_CREDENTIALS: {
+    status: 401,
+    message: 'Email or password is incorrect.',
+  },
+  CSRF_INVALID: {
+    status: 403,
+    message: 'Refresh security credentials and try again.',
+  },
+  UNSUPPORTED_MEDIA_TYPE: { status: 415, message: 'Use application/json.' },
+  VALIDATION_ERROR: { status: 422, message: 'Input is invalid.' },
   EMAIL_ALREADY_REGISTERED: {
     status: 409,
     message: 'Email is already registered.',
   },
   RATE_LIMITED: {
     status: 429,
-    message: 'Too many registration attempts. Try again later.',
+    message: 'Too many attempts. Try again later.',
   },
   BAD_JSON: { status: 400, message: 'Request body must be valid JSON.' },
   BODY_TOO_LARGE: { status: 413, message: 'Request body is too large.' },

@@ -46,6 +46,13 @@ function validOrigin(value: string) {
 
 const schema = z
   .object({
+    CSRF_SECRET: z.string().regex(/^[0-9a-f]{64}$/),
+    SESSION_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(2592000)
+      .default(604800),
     NODE_ENV: z
       .enum(['development', 'test', 'production'])
       .default('development'),
@@ -75,6 +82,18 @@ const schema = z
       .default(5000),
   })
   .superRefine((value, context) => {
+    if (!validOrigin(value.APP_ORIGIN)) return;
+    const origin = new URL(value.APP_ORIGIN);
+    if (
+      origin.protocol === 'http:' &&
+      !['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['APP_ORIGIN'],
+        message: 'Local HTTP only.',
+      });
+    }
     if (
       value.NODE_ENV === 'production' &&
       !value.APP_ORIGIN.startsWith('https:')
@@ -88,6 +107,8 @@ const schema = z
   });
 
 export interface RuntimeConfig {
+  csrfSecret: string;
+  sessionTtlSeconds: number;
   environment: 'development' | 'test' | 'production';
   databaseUrl: string;
   host: string;
@@ -109,6 +130,8 @@ export function parseConfiguration(
   }
   const value = result.data;
   return {
+    csrfSecret: value.CSRF_SECRET,
+    sessionTtlSeconds: value.SESSION_TTL_SECONDS,
     environment: value.NODE_ENV,
     databaseUrl: value.DATABASE_URL,
     host: value.API_HOST,

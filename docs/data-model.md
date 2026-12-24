@@ -1,6 +1,6 @@
 # Identity and tenancy data model
 
-Issue #5 implements the M1 persistence baseline: users, organizations, memberships, and sessions. The [Prisma schema](../apps/api/prisma/schema.prisma) and [reviewed initial SQL](../apps/api/prisma/migrations/202612230001_identity_tenancy/migration.sql) are the source of truth. Issue #6 uses these tables for transactional owner registration; the schema alone does not implement an endpoint. Session endpoints and tenant authorization remain M2.
+Issue #5 implements the M1 persistence baseline: users, organizations, memberships, and sessions. The [Prisma schema](../apps/api/prisma/schema.prisma) and [reviewed initial SQL](../apps/api/prisma/migrations/202612230001_identity_tenancy/migration.sql) are the source of truth. Issue #6 uses these tables for transactional owner registration; the schema alone does not implement an endpoint. Issue #28 uses the existing Session table for authenticated registration/login/logout/me without a new migration; scoped tenant authorization remains #31.
 
 ```mermaid
 erDiagram

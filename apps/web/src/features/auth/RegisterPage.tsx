@@ -31,12 +31,13 @@ export function RegisterPage() {
     message: string;
     requestId?: string | undefined;
   } | null>(null);
+  const [sessionConfirmed, setSessionConfirmed] = useState(false);
   const [success, setSuccess] = useState(false);
   // No credentials are passed as mutation variables or returned as cached data.
   const mutation = useMutation({
     mutationFn: async () => {
       if (!submission.current) throw new RegistrationError(0);
-      await registerOwner(submission.current);
+      return await registerOwner(submission.current);
     },
     retry: false,
     gcTime: 0,
@@ -51,19 +52,23 @@ export function RegisterPage() {
     setFeedback(null);
     submission.current = input;
     try {
-      await mutation.mutateAsync();
+      const confirmed = await mutation.mutateAsync();
+      setSessionConfirmed(confirmed);
       reset();
       setSuccess(true);
     } catch (error) {
       const failure =
         error instanceof RegistrationError ? error : new RegistrationError(0);
-      let message = 'We could not create your account. Please try again later.';
-      if (failure.status === 409) {
+      const preparing = failure.phase === 'preparation';
+      let message = preparing
+        ? 'We could not prepare secure registration. Please try again.'
+        : 'We could not create your account. Please try again later.';
+      if (!preparing && failure.status === 409) {
         message =
-          'That email is already registered. Use a different email. Sign-in will be available in M2.';
+          'That email is already registered. Use a different email. The sign-in form arrives later in M2.';
         setError('email', { message: 'This email is already registered.' });
       }
-      if (failure.status === 422) {
+      if (!preparing && failure.status === 422) {
         message = 'Check the highlighted fields and try again.';
         for (const field of failure.fields)
           setError(field, { message: 'Check this value and try again.' });
@@ -73,11 +78,13 @@ export function RegisterPage() {
       if (failure.status === 429)
         message = `Too many attempts. ${failure.retryAfter ? `Wait ${Math.ceil(failure.retryAfter / 60)} minute(s)` : 'Wait before trying again'}.`;
       if (failure.status === 503)
-        message =
-          'Registration is busy or unavailable. Please try again shortly.';
-      if (failure.status === 0)
+        message = preparing
+          ? 'Secure registration is temporarily unavailable. Please try again shortly.'
+          : 'Registration is busy or unavailable. Please try again shortly.';
+      if (!preparing && failure.status === 0)
         message =
           'We could not confirm registration. Check your connection. The account may have been created; retrying may report an existing email.';
+      if (preparing) message += ' Your registration was not submitted.';
       setFeedback({ message, requestId: failure.requestId });
     } finally {
       submission.current = null;
@@ -94,10 +101,16 @@ export function RegisterPage() {
           <h1>Your workspace starts here.</h1>
           <p>Your owner account and organization were created successfully.</p>
           <div className="notice">
-            <strong>You are not signed in.</strong>
+            <strong>
+              {sessionConfirmed
+                ? 'You are signed in.'
+                : 'Your session could not be confirmed.'}
+            </strong>
             <p>
-              Sign-in arrives in M2. Document requests, invitations, and uploads
-              are not available yet.
+              {sessionConfirmed
+                ? 'Your session is active.'
+                : 'Your account was created, but we could not verify an active session.'}{' '}
+              Document requests, invitations, and uploads are not available yet.
             </p>
           </div>
         </div>
@@ -130,7 +143,10 @@ export function RegisterPage() {
             <span>02</span>
             <div>
               <strong>More to come in M2</strong>
-              <p>Sign-in, team invitations, and client access follow next.</p>
+              <p>
+                Workspace screens, team invitations, and client access follow
+                next.
+              </p>
             </div>
           </li>
         </ol>
@@ -142,7 +158,7 @@ export function RegisterPage() {
         <p className="eyebrow">Owner registration</p>
         <h2>Create your account</h2>
         <p className="mb-6 text-muted">
-          Registration is available. Sign-in is coming in M2.
+          Registration creates your account and signs you in.
         </p>
         {feedback && (
           <div ref={notice} tabIndex={-1} role="alert" className="error-notice">
@@ -202,7 +218,7 @@ export function RegisterPage() {
           <p role="status" className="hint mt-3">
             {mutation.isPending
               ? 'Saving your account. Please wait.'
-              : 'No automatic sign-in. No documents required.'}
+              : 'Automatic sign-in after registration. No documents required.'}
           </p>
         </form>
         <p className="hint mt-6">
