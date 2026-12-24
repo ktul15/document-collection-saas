@@ -10,3 +10,7 @@ export const passwordOptions: argon2.HashOptions = {
 export function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, passwordOptions);
 }
+
+// Precomputed synthetic hash gives unknown/disabled login the same bounded verify path.
+export const dummyPasswordHash =
+  '$argon2id$v=19$m=19456,t=2,p=1$aI7KnlFgSI345oqNSOSB1Q$a6+nvLXKS0GbzVwlfuZbMqnYqwEvU9a/UoIpunaYBG0';

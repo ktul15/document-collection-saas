@@ -36,6 +36,13 @@ No traces, screenshots, videos, or HTML reports are enabled. Playwright can stil
 
 ## Browser acceptance scope
 
-The smoke uses a measured 375 × 812 viewport, checks validation/focus and Tab/Enter navigation, registers synthetic details through the real frontend/API, verifies linked persisted records and password hash, confirms no session/cookie, and rejects a normalized duplicate without orphan records. It checks horizontal reflow. Headless Chromium emulation is not an actual mobile-device or screen-reader certification.
+The smoke uses a measured 375 × 812 viewport, checks validation/focus and Tab/Enter navigation, registers synthetic details through the real frontend/API, verifies linked persisted records and password hash, confirms a real HttpOnly session cookie and `/auth/me` after reload, rejects a normalized duplicate without orphan records, and exercises login rotation/logout through the real API. It checks horizontal reflow. Headless Chromium emulation is not an actual mobile-device or screen-reader certification.
 
-Full login/logout/onboarding, tenant/client authorization and business lifecycle E2E remain later milestones. This issue adds no authentication/product behavior or schema migration. See [issue #8 validation](../planning/m1/validation-issue-8.md) for actual results and negative probes.
+Full login/workspace UI, invitation/reset onboarding, scoped tenant/client authorization and business lifecycle E2E remain later M2–M4 tasks. The original M1 issue #8 introduced the harness without implementing authentication; see its [historical validation](../planning/m1/validation-issue-8.md). Issue #28 extends that harness with the session acceptance below and needs no schema migration.
+
+
+## Session acceptance — issue #28
+
+The guarded PostgreSQL suite now covers session-established registration, hash-only storage, login/rotation/logout/expiry, disabled users, fresh workspace membership filtering, session insertion rollback/uniqueness errors, same-session concurrent rotation and synchronized credential replacement versus login. It simulates the reset locking contract; password-reset APIs remain #34. Deterministic HTTP tests cover Origin and signed CSRF binding/replay, cookie attributes, config validation and auth limits.
+
+Chromium registration smoke confirms the HttpOnly cookie, `/auth/me` after reload, and real login/logout API behavior at mobile width. Full login/workspace UI remains #35. Browser runner generates an isolated API CSRF secret; integration config fixtures generate their own process-local secret. Neither requires a developer `.env` secret or repository CI secret. The runner strips inherited CSRF secrets from build/browser child environments and redacts explicit API secrets from output; trace/video/screenshots remain disabled. All DB/browser commands keep their existing exclusive marked-target/reset guards.

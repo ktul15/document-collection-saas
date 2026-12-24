@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import {
   parseConfiguration,
 } from '../src/config/environment.js';
 
+const csrfSecret = randomBytes(32).toString('hex');
 const databaseUrl =
   'postgresql://example:dummy_password@127.0.0.1:55431/unused';
 const directories: string[] = [];
@@ -23,7 +25,7 @@ function envFile(contents: string) {
   const directory = mkdtempSync(join(tmpdir(), 'dcs-config-'));
   directories.push(directory);
   const file = join(directory, '.env');
-  writeFileSync(file, contents);
+  writeFileSync(file, `CSRF_SECRET=${csrfSecret}\n${contents}`);
   return file;
 }
 
@@ -42,13 +44,21 @@ describe('runtime configuration', () => {
   it('supports an absent file when the explicit environment is complete', () => {
     const file = envFile('');
     rmSync(file);
-    expect(loadConfiguration({ DATABASE_URL: databaseUrl }, file).host).toBe(
-      '127.0.0.1',
-    );
+    expect(
+      loadConfiguration(
+        { DATABASE_URL: databaseUrl, CSRF_SECRET: csrfSecret },
+        file,
+      ).host,
+    ).toBe('127.0.0.1');
   });
 
   it.each([
     { DATABASE_URL: undefined },
+    { DATABASE_URL: databaseUrl, CSRF_SECRET: undefined },
+    { DATABASE_URL: databaseUrl, CSRF_SECRET: 'weak' },
+    { DATABASE_URL: databaseUrl, SESSION_TTL_SECONDS: '0' },
+    { DATABASE_URL: databaseUrl, SESSION_TTL_SECONDS: '2592001' },
+    { DATABASE_URL: databaseUrl, APP_ORIGIN: 'http://unrelated.test' },
     { DATABASE_URL: 'SECRET_INVALID_URL' },
     { DATABASE_URL: 'postgresql://name:bad%ZZ@localhost/db' },
     { DATABASE_URL: databaseUrl, API_PORT: '0' },
@@ -56,6 +66,7 @@ describe('runtime configuration', () => {
     { DATABASE_URL: databaseUrl, API_PORT: '3001.5' },
     { DATABASE_URL: databaseUrl, DB_CONNECT_TIMEOUT_MS: '0' },
     { DATABASE_URL: databaseUrl, SHUTDOWN_TIMEOUT_MS: 'forever' },
+    { DATABASE_URL: databaseUrl, APP_ORIGIN: 'not-an-origin' },
     { DATABASE_URL: databaseUrl, APP_ORIGIN: 'https://example.test/path' },
     { DATABASE_URL: databaseUrl, APP_ORIGIN: 'https://secret@example.test' },
     { DATABASE_URL: databaseUrl, NODE_ENV: 'production' },
@@ -63,7 +74,7 @@ describe('runtime configuration', () => {
     'rejects invalid configuration without exposing values: %#',
     (environment) => {
       try {
-        parseConfiguration(environment);
+        parseConfiguration({ CSRF_SECRET: csrfSecret, ...environment });
         throw new Error('Expected rejection');
       } catch (error) {
         expect(error).toBeInstanceOf(ConfigurationError);
@@ -87,6 +98,7 @@ describe('runtime configuration', () => {
   it('normalizes the configured origin and permits a production HTTPS origin', () => {
     expect(
       parseConfiguration({
+        CSRF_SECRET: csrfSecret,
         NODE_ENV: 'production',
         DATABASE_URL: databaseUrl,
         APP_ORIGIN: 'https://example.test/',
@@ -95,9 +107,10 @@ describe('runtime configuration', () => {
   });
 
   it('ignores settings for services not implemented yet', () => {
-    expect(parseConfiguration({ DATABASE_URL: databaseUrl }).databaseUrl).toBe(
-      databaseUrl,
-    );
+    expect(
+      parseConfiguration({ DATABASE_URL: databaseUrl, CSRF_SECRET: csrfSecret })
+        .databaseUrl,
+    ).toBe(databaseUrl);
   });
 });
 

@@ -1,23 +1,22 @@
-import { HttpError } from '../../middleware/errors.js';
 import { hashPassword } from './password.js';
 import type { RegistrationInput } from './registration-schema.js';
+import { createSessionGrant } from './session-token.js';
+import { createPasswordWork } from './password-work.js';
+import type { PresentedSession } from './session-store.js';
 import type { RegistrationStore } from './registration-store.js';
 
 export function createRegistrationService(
   store: RegistrationStore,
   hash: (password: string) => Promise<string> = hashPassword,
+  work = createPasswordWork(),
+  ttlSeconds = 604800,
 ) {
-  let active = 0;
-  return async (input: RegistrationInput) => {
-    // Bound native hashing work across distinct IPs; reject rather than queue secrets.
-    if (active >= 2) throw new HttpError('SERVICE_UNAVAILABLE');
-    active++;
-    try {
+  return async (input: RegistrationInput, previous?: PresentedSession) =>
+    work(async () => {
       const passwordHash = await hash(input.password);
-      return await store(input, passwordHash);
-    } finally {
-      active--;
-    }
-  };
+      const grant = createSessionGrant(ttlSeconds);
+      const result = await store(input, passwordHash, grant, previous);
+      return { ...result, grant };
+    });
 }
 export type RegisterOwner = ReturnType<typeof createRegistrationService>;

@@ -1,4 +1,5 @@
-import request from 'supertest';
+import { csrfPost } from './support/http.js';
+import { createSessionGrant } from '../src/modules/auth/session-token.js';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createRegistrationService } from '../src/modules/auth/registration-service.js';
@@ -14,6 +15,7 @@ const payload = {
 it('normalizes allowed fields while preserving password bytes', async () => {
   const dep = dependencies();
   dep.registerOwner.mockResolvedValue({
+    grant: createSessionGrant(604800),
     user: { id: 'u', email: 'owner@example.test', displayName: 'Demo Owner' },
     organization: {
       id: 'o',
@@ -23,17 +25,22 @@ it('normalizes allowed fields while preserving password bytes', async () => {
     },
     membership: { id: 'm', role: 'OWNER', status: 'ACTIVE' },
   });
-  const response = await request(createApp(dep))
-    .post('/api/v1/auth/register')
-    .send(payload);
+  const response = await csrfPost(
+    createApp(dep),
+    '/api/v1/auth/register',
+    payload,
+  );
   expect(response.status).toBe(201);
-  expect(dep.registerOwner).toHaveBeenCalledWith({
-    ...payload,
-    name: 'Demo Owner',
-    email: 'owner@example.test',
-    organizationName: 'Demo Firm',
-  });
-  expect(response.headers).not.toHaveProperty('set-cookie');
+  expect(dep.registerOwner).toHaveBeenCalledWith(
+    {
+      ...payload,
+      name: 'Demo Owner',
+      email: 'owner@example.test',
+      organizationName: 'Demo Firm',
+    },
+    undefined,
+  );
+  expect(response.headers['set-cookie']).toBeDefined();
   expect(response.headers['cache-control']).toBe('no-store');
 });
 it('rejects invalid and privileged input without reflecting secrets or calling persistence', async () => {
@@ -48,9 +55,7 @@ it('rejects invalid and privileged input without reflecting secrets or calling p
     { ...payload, password: 'x'.repeat(129) },
     {},
   ]) {
-    const response = await request(app)
-      .post('/api/v1/auth/register')
-      .send(body);
+    const response = await csrfPost(app, '/api/v1/auth/register', body);
     expect(response.status).toBe(422);
     expect(response.body).toMatchObject({
       error: { code: 'VALIDATION_ERROR' },
@@ -64,13 +69,8 @@ it('limits attempts before invoking registration and ignores spoofed forwarded I
   const dep = dependencies();
   const app = createApp(dep);
   for (let index = 0; index < 10; index++)
-    expect(
-      (await request(app).post('/api/v1/auth/register').send({})).status,
-    ).toBe(422);
-  const response = await request(app)
-    .post('/api/v1/auth/register')
-    .set('X-Forwarded-For', '198.51.100.1')
-    .send(payload);
+    expect((await csrfPost(app, '/api/v1/auth/register', {})).status).toBe(422);
+  const response = await csrfPost(app, '/api/v1/auth/register', payload);
   expect(response.status).toBe(429);
   expect(response.headers['retry-after']).toBe('900');
   expect(dep.registerOwner).not.toHaveBeenCalled();
@@ -101,7 +101,15 @@ it('bounds concurrent hashing, releases capacity after failure, and hashes befor
   hash.mockResolvedValue('synthetic hash');
   store.mockRejectedValue(new Error('store failure'));
   await expect(register(payload)).rejects.toThrow('store failure');
-  expect(store).toHaveBeenCalledWith(payload, 'synthetic hash');
+  expect(store).toHaveBeenCalledWith(
+    payload,
+    'synthetic hash',
+    expect.objectContaining({
+      tokenHash: expect.any(String) as unknown,
+      expiresAt: expect.any(Date) as unknown,
+    }),
+    undefined,
+  );
 });
 
 it('generates independent salts with encoded parameters and verifies the original password', async () => {

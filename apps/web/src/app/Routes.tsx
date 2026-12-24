@@ -86,7 +86,8 @@ function Home() {
             <span className="badge badge-muted">Coming in M2</span>
             <h3>Sign-in and collaboration</h3>
             <p>
-              Sessions, invitations, and client access are still being built.
+              Registration signs you in. The sign-in form, workspace screens,
+              invitations, and client access follow next.
             </p>
           </article>
           <article>
@@ -105,10 +106,10 @@ function Login() {
   return (
     <section className="narrow panel">
       <p className="eyebrow">Coming in M2</p>
-      <h1>Sign-in is on the way.</h1>
+      <h1>Sign-in form coming soon.</h1>
       <p>
-        You can create an owner account today. Login, sessions, and access to
-        your workspace are not available yet.
+        Registration creates your owner account and signs you in. The sign-in
+        form and workspace screens are coming later in M2.
       </p>
       <Link className="button mt-6" to="/register">
         Create an owner account

@@ -10,6 +10,21 @@ const success = {
   organization: { id: uuid },
   membership: { id: uuid, role: 'OWNER', status: 'ACTIVE' },
 };
+function authFetch(
+  fetcher: (...args: Parameters<typeof fetch>) => Promise<Response>,
+) {
+  return (...args: Parameters<typeof fetch>) => {
+    if (args[0] === '/api/v1/auth/csrf')
+      return Promise.resolve(
+        new Response(JSON.stringify({ csrfToken: 'synthetic-proof' })),
+      );
+    if (args[0] === '/api/v1/auth/me')
+      return Promise.resolve(
+        new Response(JSON.stringify({ user: { id: uuid } })),
+      );
+    return fetcher(...args);
+  };
+}
 function setup(path = '/register') {
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false, gcTime: 0 } },
@@ -31,7 +46,7 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
 }
 it('validates and focuses the first invalid field without making a request', async () => {
   const fetcher = vi.fn();
-  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('fetch', authFetch(fetcher));
   const { user } = setup();
   await user.click(
     screen.getByRole('button', { name: 'Create owner account' }),
@@ -48,7 +63,7 @@ it('submits normalized data once, disables pending fields, clears credentials an
         finish = resolve;
       }),
   );
-  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('fetch', authFetch(fetcher));
   const { user, client } = setup();
   await fill(user);
   await user.dblClick(
@@ -63,7 +78,11 @@ it('submits normalized data once, disables pending fields, clears credentials an
     '/api/v1/auth/register',
     expect.objectContaining({
       method: 'POST',
-      credentials: 'omit',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': 'synthetic-proof',
+      },
       body: JSON.stringify({
         name: 'Demo Owner',
         email: 'owner@example.test',
@@ -84,7 +103,7 @@ it('submits normalized data once, disables pending fields, clears credentials an
   expect(
     await screen.findByRole('heading', { name: 'Your workspace starts here.' }),
   ).toBeVisible();
-  expect(screen.getByText('You are not signed in.')).toBeVisible();
+  expect(screen.getByText('You are signed in.')).toBeVisible();
   await waitFor(() =>
     expect(client.getMutationCache().getAll()).toHaveLength(0),
   );
@@ -111,7 +130,7 @@ it.each([
         { status, headers: { 'Retry-After': '900' } },
       ),
     );
-    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('fetch', authFetch(fetcher));
     const { user } = setup();
     await fill(user);
     await user.click(
@@ -128,7 +147,7 @@ it.each([
 );
 it('explains an ambiguous network failure without automatically retrying', async () => {
   const fetcher = vi.fn().mockRejectedValue(new Error('PRIVATE_NETWORK_ERROR'));
-  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('fetch', authFetch(fetcher));
   const { user } = setup();
   await fill(user);
   await user.click(
@@ -143,11 +162,11 @@ it('explains an ambiguous network failure without automatically retrying', async
 it.each([
   ['/staff', 'Staff portal preview'],
   ['/client', 'Client portal preview'],
-  ['/login', 'Sign-in is on the way.'],
+  ['/login', 'Sign-in form coming soon.'],
   ['/missing', 'That page isn’t here.'],
 ])('renders truthful route %s', async (path, heading) => {
   const fetcher = vi.fn();
-  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('fetch', authFetch(fetcher));
   setup(path);
   expect(await screen.findByRole('heading', { name: heading })).toBeVisible();
   expect(fetcher).not.toHaveBeenCalled();
@@ -169,7 +188,7 @@ it('treats a malformed success response as uncertain rather than claiming accoun
     .mockResolvedValue(
       new Response('<html>Unexpected proxy page</html>', { status: 201 }),
     );
-  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('fetch', authFetch(fetcher));
   const { user } = setup();
   await fill(user);
   await user.click(
@@ -182,3 +201,109 @@ it('treats a malformed success response as uncertain rather than claiming accoun
     screen.queryByRole('heading', { name: 'Your workspace starts here.' }),
   ).not.toBeInTheDocument();
 });
+
+it('keeps account creation truthful if the browser session cannot be confirmed', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockImplementation((url: string) => {
+      if (url.endsWith('/csrf'))
+        return Promise.resolve(
+          new Response(JSON.stringify({ csrfToken: 'synthetic-proof' })),
+        );
+      if (url.endsWith('/register'))
+        return Promise.resolve(
+          new Response(JSON.stringify(success), { status: 201 }),
+        );
+      return Promise.resolve(new Response('{}', { status: 401 }));
+    }),
+  );
+  const { user } = setup();
+  await fill(user);
+  await user.click(
+    screen.getByRole('button', { name: 'Create owner account' }),
+  );
+  expect(
+    await screen.findByText('Your session could not be confirmed.'),
+  ).toBeVisible();
+  expect(
+    screen.getByText(
+      'Your owner account and organization were created successfully.',
+    ),
+  ).toBeVisible();
+});
+
+it.each([
+  [403, 'We could not prepare secure registration'],
+  [429, 'Wait 15 minute(s)'],
+  [503, 'Secure registration is temporarily unavailable'],
+])(
+  'does not submit registration after bootstrap HTTP %s and preserves safe error metadata',
+  async (status, message) => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'BOOTSTRAP_DENIED',
+            requestId: uuid,
+            message: 'PRIVATE_BOOTSTRAP_TEXT',
+          },
+        }),
+        { status, headers: { 'Retry-After': '900' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const { user } = setup();
+    await fill(user);
+    await user.click(
+      screen.getByRole('button', { name: 'Create owner account' }),
+    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    expect(alert).toHaveTextContent('Your registration was not submitted.');
+    expect(alert).toHaveTextContent(uuid);
+    expect(alert).not.toHaveTextContent(
+      /account may have been created|PRIVATE_BOOTSTRAP_TEXT/,
+    );
+    expect(alert).toHaveFocus();
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/auth/csrf',
+      expect.objectContaining({ credentials: 'include' }),
+    );
+  },
+);
+
+it.each(['network', 'malformed', 'empty-proof'])(
+  'reports bootstrap %s failure without POST ambiguity or submission',
+  async (kind) => {
+    const fetcher =
+      kind === 'network'
+        ? vi.fn().mockRejectedValue(new Error('PRIVATE_BOOTSTRAP_ERROR'))
+        : vi
+            .fn()
+            .mockResolvedValue(
+              new Response(
+                kind === 'malformed'
+                  ? '<html>PRIVATE_PROXY_TEXT</html>'
+                  : JSON.stringify({ csrfToken: '' }),
+              ),
+            );
+    vi.stubGlobal('fetch', fetcher);
+    const { user } = setup();
+    await fill(user);
+    await user.click(
+      screen.getByRole('button', { name: 'Create owner account' }),
+    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Your registration was not submitted.');
+    expect(alert).not.toHaveTextContent(
+      /account may have been created|PRIVATE_/,
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/auth/csrf',
+      expect.anything(),
+    );
+  },
+);

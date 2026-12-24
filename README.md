@@ -1,8 +1,8 @@
 # Document Collection SaaS
 
-A document collection and review application for bookkeeping firms and their clients. The runnable **M1 foundation is on `dev`**: responsive public pages, owner registration, PostgreSQL persistence, an independent idle worker, and real database/browser tests. M1 handoff verification is recorded in [issue #10 evidence](docs/planning/m1/validation-issue-10.md).
+A document collection and review application for bookkeeping firms and their clients. The runnable foundation includes responsive public pages, owner registration with persistent sessions, login/logout/current-user APIs, PostgreSQL persistence, an independent idle worker, and real database/browser tests. M1 handoff verification is recorded in [issue #10 evidence](docs/planning/m1/validation-issue-10.md).
 
-Owner registration creates a user, organization, and owner membership atomically with Argon2id password hashing. It **does not sign you in**. Login/logout, invitations, client management, document workflows, email delivery, and background processing remain future work. Staff/client pages are labeled layout previews with no authenticated data. This is not a production-ready financial document service.
+Owner registration creates a user, organization, owner membership and hashed session atomically with Argon2id password hashing. It signs you in after commit. Issue #28 adds login/logout and current-user/workspace APIs with secure cookies, Origin/CSRF protection and immediate session/account-state checks. Full login/workspace UI, invitations, client management, document workflows, email delivery, and background processing remain future work. Staff/client pages are labeled layout previews with no authenticated data. This is not a production-ready financial document service.
 
 ## Prerequisites
 
@@ -38,10 +38,19 @@ npm run db:prepare-tests
 npm run db:check
 npm run prisma:deploy
 npm run prisma:status
+# Add a private CSRF signing secret without printing it or replacing DB credentials.
+node --input-type=module <<'JS'
+import { randomBytes } from 'node:crypto';
+import { readFileSync, appendFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+if (!parseEnv(readFileSync('.env', 'utf8')).CSRF_SECRET) {
+  appendFileSync('.env', `\nCSRF_SECRET=${randomBytes(32).toString('hex')}\n`);
+}
+JS
 npm run dev
 ```
 
-Setup initializes only the checkout-marked cluster and generates ignored private credentials plus root `.env` if absent. **Do not copy `.env.example` over the generated file**; it contains unusable placeholders. Existing `.env` files are preserved and may require deliberate reconciliation with the generated local connection settings. Never print or commit actual URLs/passfiles. Explicit process variables override `.env`; avoid exporting a development DATABASE_URL into test commands. See [Prisma setup](docs/development/prisma.md).
+Setup initializes only the checkout-marked cluster and generates ignored private credentials plus root `.env` if absent. **Do not copy `.env.example` over the generated file**; it contains unusable placeholders. Existing `.env` files are preserved and may require deliberate reconciliation with the generated local connection settings. API/worker startup now requires `CSRF_SECRET` (64 lowercase hex characters); the command above preserves any existing value. Replace an invalid placeholder deliberately, and use a separate secret per environment. The default session lifetime is seven days (`SESSION_TTL_SECONDS`, 60–2592000 seconds). Never print or commit actual URLs/passfiles. Explicit process variables override `.env`; avoid exporting a development DATABASE_URL into test commands. See [Prisma setup](docs/development/prisma.md).
 
 The root development command starts both applications. Frontend edits reload; API edits require restarting. If either process exits, its companion stops.
 
@@ -49,7 +58,7 @@ The root development command starts both applications. Frontend edits reload; AP
 - API: <http://127.0.0.1:3001/api/v1/health/live> — liveness; `/api/v1/health/ready` checks database connectivity.
 - Registration: `POST /api/v1/auth/register` — safe `201` creation data, `422` validation, `409` duplicate email, and documented rate limits/errors. See [API contract](docs/api.md).
 
-Use synthetic owner/organization details and `example.test` addresses for local checks. Successful manual registrations persist in the local development database. No session or email is created. Clients will join by invitation, not public registration.
+Use synthetic owner/organization details and `example.test` addresses for local checks. Successful manual registrations persist in the local development database. An authenticated session is created; no email is sent. Clients will join by invitation, not public registration.
 
 ## Worker, restart, and shutdown
 
@@ -79,9 +88,9 @@ npm run test:browser:install
 npm run test:e2e
 ```
 
-`npm test` runs deterministic suites and real PostgreSQL integration; currently **97 tests**. `npm run test:unit` runs only database-independent suites, and `test:integration` runs only PostgreSQL checks. HTTP/port tests still require permission to bind local sockets.
+`npm test` runs deterministic suites and real PostgreSQL integration; see [issue #28 validation](docs/planning/m2/validation-issue-28.md) for the recorded counts and results. `npm run test:unit` runs only database-independent suites, and `test:integration` runs only PostgreSQL checks. HTTP/port tests still require permission to bind local sockets.
 
-**Integration and browser commands recreate only the marked test database public schema.** Keep it disposable. They apply committed migrations, verify no-op reapplication, use the restricted test login, hold an exclusive advisory lock, and clean data afterward. They never reset development or shadow data. `test:e2e` builds the application and starts its own API/frontend on ports 4318/4178; it refuses existing listeners and verifies real persisted registration at 375 × 812. Browser smoke is separate from `npm test`.
+**Integration and browser commands recreate only the marked test database public schema.** Keep it disposable. They apply committed migrations, verify no-op reapplication, use the restricted test login, hold an exclusive advisory lock, and clean data afterward. They never reset development or shadow data. `test:e2e` builds the application and starts its own API/frontend on ports 4318/4178; it refuses existing listeners and verifies real persisted registration/sign-in, reload identity, login rotation and logout at 375 × 812. Its API gets an isolated generated CSRF secret; no developer secret is required or exposed to the web build/browser. Browser smoke is separate from `npm test`.
 
 Install pinned Chromium once, and again after Playwright upgrades. CI adds Linux browser dependencies with `npm run test:browser:install -- --with-deps`. No database secrets go to the browser bundle or browser storage. See the [test guide](docs/testing/README.md) for cleanup, artifact handling, platform limits, and failures.
 
@@ -129,7 +138,7 @@ The root lockfile owns workspace dependencies; commit it with dependency changes
 
 [GitHub Actions CI](.github/workflows/ci.yml) runs for all PRs to `dev`/`main`, pushes to those branches, and configured manual dispatch once the workflow reaches default `main`. It verifies pinned Node/npm, native PostgreSQL 18, migrations, formatting, lint, types, deterministic/DB tests, builds, and real Chromium smoke. It uses no repository secrets or Docker and stops its marked disposable cluster. [CI design](docs/ci/README.md) records the signed PGDG setup and permissions; [issue #9 validation](docs/planning/m1/validation-issue-9.md) links actual Ubuntu runs. Every new PR run must still be inspected.
 
-M1 means the build starts and meaningful tests run; it does not complete FR-01 or the MVP. The [M2 handoff](docs/planning/m2/handoff.md) lists sessions, membership authorization, invitations, clients, SMTP/durable delivery, and isolation tests. Uploads/private storage remain M4; recurrence/reminders remain M5. Use fictional data only and never accept real financial documents into this foundation.
+M1 means the build starts and meaningful tests run; issue #28 adds session authentication but does not complete FR-01 or the MVP. Full auth UI remains #35; workspace/client authorization, invitations and reset remain later M2 tasks. The [M2 handoff](docs/planning/m2/handoff.md) lists sessions, membership authorization, invitations, clients, SMTP/durable delivery, and isolation tests. Uploads/private storage remain M4; recurrence/reminders remain M5. Use fictional data only and never accept real financial documents into this foundation.
 
 - [Specification](document-collection-saas-spec.md), [architecture](docs/architecture.md), [data model](docs/data-model.md), [API](docs/api.md)
 - [Database setup](docs/development/local-postgresql.md), [Prisma workflow](docs/development/prisma.md), [testing](docs/testing/README.md)

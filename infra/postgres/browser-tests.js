@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -42,6 +43,7 @@ try {
       cwd: join(root, 'apps/api'),
       env: {
         ...env,
+        CSRF_SECRET: randomBytes(32).toString('hex'),
         API_HOST: '127.0.0.1',
         API_PORT: '4318',
         APP_ORIGIN: 'http://127.0.0.1:4178',

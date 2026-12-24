@@ -12,10 +12,15 @@ import {
 test('test child environment excludes inherited database/proxy debug overrides and redacts URLs/passwords', () => {
   const env = cleanEnvironment({
     DATABASE_URL: 'postgresql://test:synthetic-secret@127.0.0.1/test',
+    CSRF_SECRET: 'synthetic-csrf-secret',
   });
   assert.equal(
     sanitized(`url ${env.DATABASE_URL} password synthetic-secret`, env),
     'url [REDACTED] password [REDACTED]',
+  );
+  assert.equal(
+    sanitized('secret synthetic-csrf-secret', env),
+    'secret [REDACTED]',
   );
   assert.equal(env.PWDEBUG, undefined);
   assert.equal(env.PGHOST, undefined);
@@ -91,5 +96,20 @@ test('interruption force-kills a child that ignores SIGTERM within the cleanup b
     assert(Date.now() - started < 5000);
   } finally {
     await child.stop();
+  }
+});
+
+test('inherited CSRF secrets do not reach build/browser subprocesses without explicit API injection', () => {
+  const previous = process.env.CSRF_SECRET;
+  process.env.CSRF_SECRET = 'inherited-synthetic-secret';
+  try {
+    assert.equal(cleanEnvironment().CSRF_SECRET, undefined);
+    assert.equal(
+      cleanEnvironment({ CSRF_SECRET: 'isolated-test-key' }).CSRF_SECRET,
+      'isolated-test-key',
+    );
+  } finally {
+    if (previous === undefined) delete process.env.CSRF_SECRET;
+    else process.env.CSRF_SECRET = previous;
   }
 });

@@ -1,4 +1,5 @@
-import request from 'supertest';
+import { csrfPost } from '../support/http.js';
+import { createSessionService } from '../../src/modules/auth/session-service.js';
 import argon2 from 'argon2';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { openTestPersistence, clearTestData } from '../support/postgres.js';
@@ -26,6 +27,7 @@ function app(
     config,
     database: db,
     registerOwner,
+    sessions: createSessionService(db.client),
     logger: createLogger('api', (line) => lines.push(line)),
   });
 }
@@ -42,9 +44,7 @@ afterAll(async () => {
   await db?.close();
 });
 it('persists exactly one linked owner set with verifiable salted Argon2id and safe response', async () => {
-  const response = await request(app())
-    .post('/api/v1/auth/register')
-    .send(payload);
+  const response = await csrfPost(app(), '/api/v1/auth/register', payload);
   expect(response.status).toBe(201);
   expect(Object.keys(response.body as Record<string, unknown>).sort()).toEqual([
     'membership',
@@ -86,8 +86,8 @@ it('persists exactly one linked owner set with verifiable salted Argon2id and sa
   expect(await db.client.user.count()).toBe(1);
   expect(await db.client.organization.count()).toBe(1);
   expect(await db.client.membership.count()).toBe(1);
-  expect(await db.client.session.count()).toBe(0);
-  expect(response.headers).not.toHaveProperty('set-cookie');
+  expect(await db.client.session.count()).toBe(1);
+  expect(response.headers['set-cookie']).toBeDefined();
   expect(JSON.stringify(response.body) + lines.join('')).not.toContain(
     password,
   );
@@ -99,25 +99,25 @@ it('handles concurrent normalized duplicates without orphan organizations', asyn
   const instance = app();
   const results = await Promise.all(
     [payload, { ...payload, email: 'issue6.owner@example.test' }].map((body) =>
-      request(instance).post('/api/v1/auth/register').send(body),
+      csrfPost(instance, '/api/v1/auth/register', body),
     ),
   );
   expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
   expect(results.find((result) => result.status === 409)?.body).toMatchObject({
     error: { code: 'EMAIL_ALREADY_REGISTERED' },
   });
-  const repeat = await request(instance)
-    .post('/api/v1/auth/register')
-    .send(payload);
+  const repeat = await csrfPost(instance, '/api/v1/auth/register', payload);
   expect(repeat.status).toBe(409);
   expect(await db.client.user.count()).toBe(1);
   expect(await db.client.organization.count()).toBe(1);
   expect(await db.client.membership.count()).toBe(1);
 });
 it('rejects invalid registration without database writes', async () => {
-  const response = await request(app())
-    .post('/api/v1/auth/register')
-    .send({ ...payload, organizationId: 'forged', password: 'short' });
+  const response = await csrfPost(app(), '/api/v1/auth/register', {
+    ...payload,
+    organizationId: 'forged',
+    password: 'short',
+  });
   expect(response.status).toBe(422);
   expect(response.body).toMatchObject({ error: { fields: ['password'] } });
   expect(await db.client.user.count()).toBe(0);
@@ -131,9 +131,7 @@ it('rolls back user and organization when the final membership write fails', asy
     await db.client.$executeRawUnsafe(
       'CREATE TRIGGER issue6_failure BEFORE INSERT ON memberships FOR EACH ROW EXECUTE FUNCTION issue6_reject_membership()',
     );
-    const response = await request(app())
-      .post('/api/v1/auth/register')
-      .send(payload);
+    const response = await csrfPost(app(), '/api/v1/auth/register', payload);
     expect(response.status).toBe(500);
     expect(response.body).toMatchObject({ error: { code: 'INTERNAL_ERROR' } });
     expect(JSON.stringify(response.body) + lines.join('')).not.toMatch(
@@ -156,9 +154,11 @@ it('handles hashing failure without persistence or sensitive diagnostics', async
     createRegistrationStore(db.client),
     () => Promise.reject(new Error(password)),
   );
-  const response = await request(app(register))
-    .post('/api/v1/auth/register')
-    .send(payload);
+  const response = await csrfPost(
+    app(register),
+    '/api/v1/auth/register',
+    payload,
+  );
   expect(response.status).toBe(500);
   expect(JSON.stringify(response.body) + lines.join('')).not.toContain(
     password,

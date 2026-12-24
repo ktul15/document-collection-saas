@@ -1,11 +1,24 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../middleware/errors.js';
+import type { SessionGrant } from './session-token.js';
+import {
+  lockUser,
+  revokePresented,
+  type PresentedSession,
+} from './session-store.js';
 import type { RegistrationInput } from './registration-schema.js';
 
 export function createRegistrationStore(client: PrismaClient) {
-  return async (input: RegistrationInput, passwordHash: string) => {
+  return async (
+    input: RegistrationInput,
+    passwordHash: string,
+    grant: SessionGrant,
+    previous?: PresentedSession,
+  ) => {
     try {
       return await client.$transaction(async (tx) => {
+        if (previous) await lockUser(tx, previous.userId);
+        await revokePresented(tx, previous, new Date());
         const user = await tx.user.create({
           data: { email: input.email, displayName: input.name, passwordHash },
           select: { id: true, email: true, displayName: true },
@@ -27,15 +40,33 @@ export function createRegistrationStore(client: PrismaClient) {
           },
           select: { id: true, role: true, status: true },
         });
+        await tx.session.create({
+          data: {
+            userId: user.id,
+            tokenHash: grant.tokenHash,
+            expiresAt: grant.expiresAt,
+          },
+        });
         return { user, organization, membership };
       });
     } catch (error) {
-      // Only the user-email insertion has a caller-controlled unique key here.
+      // Sessions also have a unique key: only translate the known email target.
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new HttpError('EMAIL_ALREADY_REGISTERED');
+        const target = error.meta?.target;
+        const driver = error.meta?.driverAdapterError as
+          { cause?: { constraint?: { index?: string } } } | undefined;
+        if (
+          target === 'users_normalized_email_key' ||
+          (Array.isArray(target) &&
+            target.length === 1 &&
+            target[0] === 'normalized_email') ||
+          driver?.cause?.constraint?.index === 'users_normalized_email_key'
+        ) {
+          throw new HttpError('EMAIL_ALREADY_REGISTERED');
+        }
       }
       throw error;
     }

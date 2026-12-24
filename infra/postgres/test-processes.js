@@ -9,6 +9,7 @@ export function cleanEnvironment(extra = {}) {
         ([key]) =>
           !key.startsWith('PG') &&
           ![
+            'CSRF_SECRET',
             'DATABASE_URL',
             'TEST_DATABASE_URL',
             'SHADOW_DATABASE_URL',
@@ -24,6 +25,10 @@ export function cleanEnvironment(extra = {}) {
 export function sanitized(output, env) {
   let text = output;
   for (const [key, value] of Object.entries(env)) {
+    if (key === 'CSRF_SECRET' && value) {
+      text = text.replaceAll(value, '[REDACTED]');
+      continue;
+    }
     if (!key.endsWith('DATABASE_URL') && key !== 'DATABASE_URL') continue;
     if (!value) continue;
     text = text.replaceAll(value, '[REDACTED]');
