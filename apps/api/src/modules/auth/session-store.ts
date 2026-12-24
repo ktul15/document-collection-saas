@@ -9,6 +9,13 @@ export async function lockUser(tx: Prisma.TransactionClient, userId: string) {
   // Reset must take this same lock before replacing credentials/revoking sessions.
   await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
 }
+// Cross-account operations must acquire every involved user in this order.
+export async function lockUsers(
+  tx: Prisma.TransactionClient,
+  userIds: readonly string[],
+) {
+  for (const id of [...new Set(userIds)].sort()) await lockUser(tx, id);
+}
 export async function revokePresented(
   tx: Prisma.TransactionClient,
   previous: PresentedSession | undefined,

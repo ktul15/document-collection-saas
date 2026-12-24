@@ -48,7 +48,7 @@ export function createApp({
   );
   app.use(express.json({ limit: '16kb', strict: true, inflate: false }));
   const api = Router();
-  api.use('/auth', authRoutes(registerOwner, sessions, config));
+  api.use('/auth', authRoutes(registerOwner, sessions, config, logger));
   api.use('/health', healthRoutes(database, isShuttingDown));
   app.use('/api/v1', api);
   app.use((_request, _response, next) => next(new HttpError('NOT_FOUND')));

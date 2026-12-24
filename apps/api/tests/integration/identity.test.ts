@@ -265,6 +265,7 @@ it('has lookup/expiry indexes and the expected feature tables', async () => {
   );
   expect(tables.rows.map((r) => r.tablename)).toEqual([
     '_prisma_migrations',
+    'audit_events',
     'clients',
     'memberships',
     'organizations',

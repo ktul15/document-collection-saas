@@ -10,6 +10,13 @@ datasource db {
   provider = "postgresql"
 }
 
+enum AuditActorType {
+  USER
+  SYSTEM
+
+  @@map("audit_actor_type")
+}
+
 enum UserStatus {
   ACTIVE
   DISABLED
@@ -41,6 +48,7 @@ model User {
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   memberships  Membership[]
+  auditEvents  AuditEvent[]
   sessions     Session[]
 
   @@map("users")
@@ -53,6 +61,7 @@ model Organization {
   remindersEnabled Boolean      @default(true) @map("reminders_enabled")
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  auditEvents      AuditEvent[]
   clients          Client[]
   memberships      Membership[]
 
@@ -111,4 +120,22 @@ model Client {
   @@unique([organizationId, id], map: "clients_organization_id_key")
   @@index([organizationId, archivedAt, businessName], map: "clients_organization_archive_name_idx")
   @@map("clients")
+}
+
+model AuditEvent {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  actorType      AuditActorType @map("actor_type")
+  actorId        String?        @map("actor_id") @db.Uuid
+  action         String         @db.VarChar(80)
+  entityType     String         @map("entity_type") @db.VarChar(40)
+  entityId       String         @map("entity_id") @db.Uuid
+  metadata       Json           @default("{}") @db.JsonB
+  occurredAt     DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor          User?          @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, occurredAt, id], map: "audit_events_organization_time_id_idx")
+  @@index([actorId], map: "audit_events_actor_idx")
+  @@map("audit_events")
 }

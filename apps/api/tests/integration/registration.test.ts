@@ -111,6 +111,7 @@ it('handles concurrent normalized duplicates without orphan organizations', asyn
   expect(await db.client.user.count()).toBe(1);
   expect(await db.client.organization.count()).toBe(1);
   expect(await db.client.membership.count()).toBe(1);
+  expect(await db.client.auditEvent.count()).toBe(1);
 });
 it('rejects invalid registration without database writes', async () => {
   const response = await csrfPost(app(), '/api/v1/auth/register', {

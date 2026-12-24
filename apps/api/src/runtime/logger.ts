@@ -4,6 +4,7 @@ export type LogEvent =
   | 'http.completed'
   | 'http.aborted'
   | 'http.error'
+  | 'security.login_failed'
   | 'api.started'
   | 'api.server_error'
   | 'worker.idle'
