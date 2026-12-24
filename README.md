@@ -1,8 +1,8 @@
 # Document Collection SaaS
 
-A document collection and review application for bookkeeping firms and their clients. The runnable foundation includes responsive public pages, owner registration with persistent sessions, login/logout/current-user APIs, PostgreSQL persistence, an independent idle worker, and real database/browser tests. M1 handoff verification is recorded in [issue #10 evidence](docs/planning/m1/validation-issue-10.md).
+A document collection and review application for bookkeeping firms and their clients. The runnable foundation includes responsive public pages, owner registration with persistent sessions, login/logout/current-user APIs, PostgreSQL persistence, an independent email worker, and real database/browser tests. M1 handoff verification is recorded in [issue #10 evidence](docs/planning/m1/validation-issue-10.md).
 
-Owner registration creates a user, organization, owner membership and hashed session atomically with Argon2id password hashing. It signs you in after commit. Issue #28 adds login/logout and current-user/workspace APIs with secure cookies, Origin/CSRF protection and immediate session/account-state checks. Issue #31 adds authorized workspace details/settings and owner member listing, plus owner/staff contact-access revocation. Issue #32 adds owner/staff client CRUD, search, contact listing and audited archive/reactivation APIs, with a minimal own-client detail response for active contacts. Full login/workspace UI, invitations, document workflows, email delivery, and background processing remain future work. Staff/client pages are labeled layout previews with no authenticated data. This is not a production-ready financial document service.
+Owner registration creates a user, organization, owner membership and hashed session atomically with Argon2id password hashing. It signs you in after commit. Issue #28 adds login/logout and current-user/workspace APIs with secure cookies, Origin/CSRF protection and immediate session/account-state checks. Issue #31 adds authorized workspace details/settings and owner member listing, plus owner/staff contact-access revocation. Issue #32 adds owner/staff client CRUD, search, contact listing and audited archive/reactivation APIs, with a minimal own-client detail response for active contacts. Full login/workspace UI, invitation/reset producers, document workflows and business job scheduling remain future work. Issue #16 adds native local SMTP capture and the durable email queue; delivery is opt-in and no invitation/reset routes exist yet. Staff/client pages are labeled layout previews with no authenticated data. This is not a production-ready financial document service.
 
 ## Prerequisites
 
@@ -10,7 +10,7 @@ Owner registration creates a user, organization, owner membership and hashed ses
 - Native PostgreSQL **18.x** tools: `postgres`, `initdb`, `pg_ctl`, `psql`, and `pg_isready`. See the [database guide](docs/development/local-postgresql.md) for installation and isolation boundaries. Docker/Compose is deferred.
 - Free local ports: **55432** (marked PostgreSQL cluster), **3001** (API), and **5173** (web). Browser tests separately require **4318/4178**. An occupied port fails instead of selecting another port or stopping an unrelated service.
 
-Validated on macOS arm64/PostgreSQL 18.1 and Ubuntu 24.04 CI/PostgreSQL 18.7. Other Node majors, Windows orchestration, and other platforms are not validated. SMTP is introduced with M2; private object storage with M4. Neither is required for M1.
+Validated on macOS arm64/PostgreSQL 18.1 and Ubuntu 24.04 CI/PostgreSQL 18.7. Other Node majors, Windows orchestration, and other platforms are not validated. Local SMTP is optional; see [email setup and queue contracts](docs/development/email.md). Private object storage arrives with M4. Neither is required for registration.
 
 ## Clean setup
 
@@ -62,7 +62,7 @@ Use synthetic owner/organization details and `example.test` addresses for local 
 
 ## Worker, restart, and shutdown
 
-In a separate terminal, `npm run worker` checks PostgreSQL and reports `worker.idle`; it performs no jobs, scans, or email delivery. The root dev command does not start the worker.
+In a separate terminal, `npm run worker` checks PostgreSQL. By default it reports `delivery.disabled` without queue scans. With explicit email configuration it runs the durable leased email queue; real invitation/reset handlers arrive with #33/#34. The root dev command does not start the worker. Native SMTP install/start/stop, private key setup, retries and safe queue status are documented in the [email guide](docs/development/email.md).
 
 Stop worker and web/API with Ctrl+C in their terminals, then run `npm run db:stop`. API and worker handle SIGINT/SIGTERM with bounded cleanup. PostgreSQL otherwise remains in the background and does not auto-start at login. On a later session:
 
@@ -76,7 +76,7 @@ npm run dev
 
 ## Checks and browser smoke
 
-With the marked cluster running and test resources prepared:
+With the marked cluster running, test resources prepared and the native capture binary installed (`npm run email:install`):
 
 ```sh
 npm run format:check
@@ -88,7 +88,7 @@ npm run test:browser:install
 npm run test:e2e
 ```
 
-`npm test` runs deterministic suites and real PostgreSQL integration; see [issue #28 validation](docs/planning/m2/validation-issue-28.md) for the recorded counts and results. `npm run test:unit` runs only database-independent suites, and `test:integration` runs only PostgreSQL checks. HTTP/port tests still require permission to bind local sockets.
+`npm test` runs deterministic suites and real PostgreSQL integration; see [issue #28 validation](docs/planning/m2/validation-issue-28.md) for the recorded counts and results. `npm run test:unit` runs only database-independent suites, and `test:integration` builds the API, then runs PostgreSQL and native SMTP capture checks (Mailpit required; isolated ports 11025/18025). HTTP/port tests still require permission to bind local sockets.
 
 **Integration and browser commands recreate only the marked test database public schema.** Keep it disposable. They apply committed migrations, verify no-op reapplication, use the restricted test login, hold an exclusive advisory lock, and clean data afterward. They never reset development or shadow data. `test:e2e` builds the application and starts its own API/frontend on ports 4318/4178; it refuses existing listeners and verifies real persisted registration/sign-in, reload identity, login rotation and logout at 375 × 812. Its API gets an isolated generated CSRF secret; no developer secret is required or exposed to the web build/browser. Browser smoke is separate from `npm test`.
 
@@ -98,7 +98,7 @@ Install pinned Chromium once, and again after Playwright upgrades. CI adds Linux
 
 ## Production builds and preview
 
-`npm run build` typechecks/builds web assets and compiles the API. To check compiled processes locally, run the API with `npm run start --workspace @document-collection/api` and the idle worker with `npm run start:worker`, in separate terminals after stopping their source counterparts.
+`npm run build` typechecks/builds web assets and compiles the API. To check compiled processes locally, run the API with `npm run start --workspace @document-collection/api` and the worker with `npm run start:worker`, in separate terminals after stopping their source counterparts.
 
 `npm run preview --workspace @document-collection/web` serves static web output on port **4173** and deliberately has **no API proxy**. Viewing it does not provide a working registration deployment. Only Vite development and the dedicated guarded browser-test configuration proxy to their respective APIs.
 
@@ -120,7 +120,7 @@ docs/                API, architecture, data model, development, tests and plann
 | Command                                       | Purpose                                                                      |
 | --------------------------------------------- | ---------------------------------------------------------------------------- |
 | `npm run dev`                                 | Run web and API; either workspace can also run separately.                   |
-| `npm run worker` / `start:worker`             | Run source/compiled idle worker.                                             |
+| `npm run worker` / `start:worker`             | Run source/compiled email worker.                                            |
 | `npm run db:setup` / `db:start` / `db:stop`   | Manage only the marked cluster.                                              |
 | `npm run db:prepare-tests`                    | Provision restricted test/shadow resources.                                  |
 | `npm run prisma:generate` / `prisma:validate` | Generate client / validate schema without migrating data.                    |
@@ -138,7 +138,7 @@ The root lockfile owns workspace dependencies; commit it with dependency changes
 
 [GitHub Actions CI](.github/workflows/ci.yml) runs for all PRs to `dev`/`main`, pushes to those branches, and configured manual dispatch once the workflow reaches default `main`. It verifies pinned Node/npm, native PostgreSQL 18, migrations, formatting, lint, types, deterministic/DB tests, builds, and real Chromium smoke. It uses no repository secrets or Docker and stops its marked disposable cluster. [CI design](docs/ci/README.md) records the signed PGDG setup and permissions; [issue #9 validation](docs/planning/m1/validation-issue-9.md) links actual Ubuntu runs. Every new PR run must still be inspected.
 
-M1 means the build starts and meaningful tests run; issue #28 adds session authentication but does not complete FR-01 or the MVP. Full auth UI remains #35; workspace authorization is implemented by #31; client CRUD, invitations and reset remain later M2 tasks. The [M2 handoff](docs/planning/m2/handoff.md) lists sessions, membership authorization, invitations, clients, SMTP/durable delivery, and isolation tests. Uploads/private storage remain M4; recurrence/reminders remain M5. Use fictional data only and never accept real financial documents into this foundation.
+M1 means the build starts and meaningful tests run; issue #28 adds session authentication but does not complete FR-01 or the MVP. Full auth UI remains #35; workspace authorization is implemented by #31; client CRUD is implemented by #32; invitations and reset producers remain later M2 tasks. The [M2 handoff](docs/planning/m2/handoff.md) lists sessions, membership authorization, invitations, clients, SMTP/durable delivery, and isolation tests. Uploads/private storage remain M4; recurrence/reminders remain M5. Use fictional data only and never accept real financial documents into this foundation.
 
 - [Specification](document-collection-saas-spec.md), [architecture](docs/architecture.md), [data model](docs/data-model.md), [API](docs/api.md)
 - [Database setup](docs/development/local-postgresql.md), [Prisma workflow](docs/development/prisma.md), [testing](docs/testing/README.md)

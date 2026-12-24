@@ -27,7 +27,7 @@
     "db:check": "node infra/postgres/local-db.js check",
     "db:status": "node infra/postgres/local-db.js status",
     "db:reset": "node infra/postgres/local-db.js reset",
-    "test:infra": "node --test infra/postgres/*.test.js",
+    "test:infra": "node --test infra/postgres/*.test.js infra/email/*.test.js",
     "worker": "npm run worker --workspace @document-collection/api",
     "start:worker": "npm run start:worker --workspace @document-collection/api",
     "db:prepare-tests": "node infra/postgres/prisma.js prepare",
@@ -37,11 +37,17 @@
     "prisma:deploy": "node infra/postgres/prisma.js deploy",
     "prisma:status": "node infra/postgres/prisma.js status",
     "prisma:new": "node infra/postgres/prisma.js new",
-    "test:integration": "node infra/postgres/prisma.js integration",
+    "test:integration": "npm run build --workspace @document-collection/api && node infra/postgres/prisma.js integration",
     "postinstall": "npm run prisma:generate",
     "test:unit": "npm run test:infra && npm run test --workspaces",
     "test:e2e": "node infra/postgres/browser-tests.js",
-    "test:browser:install": "npm exec --workspace @document-collection/api -- playwright install chromium"
+    "test:browser:install": "npm exec --workspace @document-collection/api -- playwright install chromium",
+    "email:install": "node infra/email/local-email.js install",
+    "email:start": "node infra/email/local-email.js start",
+    "email:status": "node infra/email/local-email.js status",
+    "email:stop": "node infra/email/local-email.js stop",
+    "email:cleanup": "node infra/email/local-email.js cleanup",
+    "email:queue": "npm exec --workspace @document-collection/api -- tsx src/modules/notifications/status.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

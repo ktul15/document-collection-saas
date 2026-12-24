@@ -25,7 +25,9 @@ export function createDatabase(
     statement_timeout: config.dbQueryTimeoutMs,
     idleTimeoutMillis: 10000,
     application_name: 'document_collection_foundation',
-    options: '',
+    // The pinned Prisma pg adapter serializes datetimes without an offset.
+    // UTC makes parameter binding and timestamptz decoding independent of server timezone.
+    options: '-c timezone=UTC',
   });
   pool.on('error', () => logger('error', 'database.pool_error'));
   const client = new PrismaClient({

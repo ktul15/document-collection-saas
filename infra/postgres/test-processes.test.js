@@ -113,3 +113,27 @@ test('inherited CSRF secrets do not reach build/browser subprocesses without exp
     else process.env.CSRF_SECRET = previous;
   }
 });
+
+test('email settings cannot leak into browser/build children and explicit key JSON is redacted', () => {
+  const previous = process.env.EMAIL_PAYLOAD_KEYS;
+  const previousSmtp = process.env.SMTP_HOST;
+  process.env.EMAIL_PAYLOAD_KEYS = 'synthetic-private-keys';
+  process.env.SMTP_HOST = 'unrelated.example.test';
+  try {
+    const env = cleanEnvironment();
+    assert.equal(env.EMAIL_PAYLOAD_KEYS, undefined);
+    assert.equal(env.SMTP_HOST, undefined);
+    assert.equal(
+      sanitized(
+        'synthetic-private-keys',
+        cleanEnvironment({ EMAIL_PAYLOAD_KEYS: 'synthetic-private-keys' }),
+      ),
+      '[REDACTED]',
+    );
+  } finally {
+    if (previous === undefined) delete process.env.EMAIL_PAYLOAD_KEYS;
+    else process.env.EMAIL_PAYLOAD_KEYS = previous;
+    if (previousSmtp === undefined) delete process.env.SMTP_HOST;
+    else process.env.SMTP_HOST = previousSmtp;
+  }
+});

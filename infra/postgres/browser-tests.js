@@ -45,6 +45,7 @@ try {
         ...env,
         CSRF_SECRET: randomBytes(32).toString('hex'),
         API_HOST: '127.0.0.1',
+        EMAIL_ENABLED: 'false',
         API_PORT: '4318',
         APP_ORIGIN: 'http://127.0.0.1:4178',
       },

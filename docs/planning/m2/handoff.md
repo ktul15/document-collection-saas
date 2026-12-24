@@ -22,3 +22,7 @@ Steps overlap where needed: client-contact invitations depend on the same-tenant
 - [M4 private storage — #17](https://github.com/ktul15/document-collection-saas/issues/17) remains required before uploads/downloads. M3 introduces templates/requests; M4 completes the manual lifecycle; M5 introduces recurrence/reminders. No SMTP/storage secrets are needed merely to start M1.
 
 No M2 feature is implemented by this handoff. The [detailed M2 plan](implementation-plan.md) and [issue #28 implementation plan](issue-28-implementation-plan.md) now define the next work; begin implementation only from an updated dev feature branch. Owner-only organization audit access is recorded in [ADR 0006](../../decisions/0006-organization-audit-access.md).
+
+## Issue #16 implementation handoff
+
+The durable email foundation now has native sink lifecycle, encrypted tenant/account queue lanes and a leased worker; see [email guide](../../development/email.md) and the issue validation record for actual evidence. #33 must add invitation source constraints/eligibility registration; #34 must implement reset lifecycle against the minimal PasswordResetToken anchor and register account eligibility. No real invitation/reset routes are delivered by #16, and default handlers fail unsupported events closed.

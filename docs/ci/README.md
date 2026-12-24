@@ -32,3 +32,7 @@ GITHUB_TOKEN is restricted to `contents: read`; checkout does not persist creden
 Validate with actionlint, then run the documented local checks. Local macOS success does not prove Linux provisioning. After the reviewed implementation is committed/pushed and a PR opened, inspect the actual Actions run, fix any runner-specific failures, and record the run URL/conclusion in issue/PR evidence before merging. The [issue #9 validation record](../planning/m1/validation-issue-9.md) records local checks and the [successful Ubuntu run](https://github.com/ktul15/document-collection-saas/actions/runs/51336676185) with PostgreSQL 18.7, all 97 tests and Chromium smoke.
 
 No product/schema changes are included. Full authenticated onboarding and broader lifecycle E2E remain later milestones.
+
+## Native email acceptance — issue #16
+
+Before real PostgreSQL integration, CI runs `npm run email:install` to download Mailpit v1.35.1 linux-amd64 and verify the committed SHA-256. Integration now builds the API and captures synthetic SMTP using isolated loopback ports 11025/18025, with source/compiled worker delivery and graceful stop checks. It uses ephemeral payload keys and the same exclusive marked test DB. No external provider, secrets, Docker or mail artifacts are used. An always-run step attempts `node infra/email/local-email.js stop-tests` before PostgreSQL shutdown; ownership guards prevent stopping unrelated processes. Actual feature PR CI remains a required pre-merge gate.

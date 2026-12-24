@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
+import { parseEmail, type EmailConfig } from './email.js';
 
 export class ConfigurationError extends Error {
   constructor(readonly fields: readonly string[]) {
@@ -107,6 +108,7 @@ const schema = z
   });
 
 export interface RuntimeConfig {
+  email: EmailConfig;
   csrfSecret: string;
   sessionTtlSeconds: number;
   environment: 'development' | 'test' | 'production';
@@ -122,6 +124,8 @@ export interface RuntimeConfig {
 export function parseConfiguration(
   environment: Record<string, string | undefined>,
 ): RuntimeConfig {
+  const email = parseEmail(environment);
+  if (email.fields.length) throw new ConfigurationError(email.fields);
   const result = schema.safeParse(environment);
   if (!result.success) {
     throw new ConfigurationError([
@@ -129,7 +133,16 @@ export function parseConfiguration(
     ]);
   }
   const value = result.data;
+  if (
+    email.config.enabled &&
+    email.config.sendTimeoutMs + 1000 >= value.SHUTDOWN_TIMEOUT_MS
+  )
+    throw new ConfigurationError([
+      'EMAIL_SEND_TIMEOUT_MS',
+      'SHUTDOWN_TIMEOUT_MS',
+    ]);
   return {
+    email: email.config,
     csrfSecret: value.CSRF_SECRET,
     sessionTtlSeconds: value.SESSION_TTL_SECONDS,
     environment: value.NODE_ENV,

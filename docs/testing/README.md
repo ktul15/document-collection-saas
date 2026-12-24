@@ -6,6 +6,7 @@ Use the pinned Node/npm toolchain and the [native PostgreSQL setup](../developme
 npm ci
 npm run db:setup
 npm run db:prepare-tests
+npm run email:install
 npm run test:browser:install
 npm test
 npm run test:e2e
@@ -18,7 +19,7 @@ Browser installation downloads the Chromium version required by pinned Playwrigh
 | Command | Runs | Requires PostgreSQL/browser? |
 |---|---|---|
 | `npm run test:unit` | Node infrastructure guards plus both workspace Vitest suites | No DB or browser; HTTP/port tests need local socket access. |
-| `npm run test:integration` | Fresh migrated real PostgreSQL constraint, registration and runner-safety checks | Marked local test DB; no browser. |
+| `npm run test:integration` | Fresh migrated real PostgreSQL constraint, registration and runner-safety checks | Marked local test DB, installed native Mailpit; no browser. |
 | `npm test` | Deterministic suites, then PostgreSQL integration; stops on failure | Marked local test DB. |
 | `npm run test:e2e` | Fresh migrations, production build, dedicated servers and one Chromium registration smoke | Marked local test DB and installed Chromium. |
 
@@ -72,3 +73,11 @@ Concurrency tests observe PostgreSQL lock contention with bounded polling (no sl
 Deterministic tests cover metadata normalization/null/omission, NUL rejection before persistence, field and query bounds, strict audit schemas, authentication/Origin/CSRF on every mutation, body limits and transport validation. Guarded PostgreSQL tests cover persisted CRUD, two-firm/two-client scope, exact client-safe projection, archived staff maintenance, client-scoped contact pages, literal search metacharacters, stable pagination/counts and archive/reactivation preserving independent revocation and other workspaces.
 
 Trigger-induced audit failures prove rollback of create/edit/archive/reactivate with safe HTTP errors. Bounded PostgreSQL lock observations synchronize duplicate archive/reactivation, archive versus edit, both archive versus active-client producer orderings, and waiting mutations versus actor membership/session revocation, expiry or disablement. The active-client producer is synthetic and staff-authorized, so archive denial must come from the helper even though workspace membership remains usable; real invitation/request/upload/worker race acceptance remains with those features. Existing Chromium registration/session smoke is a regression check, not new client UI acceptance. Exact commands/results are recorded in [issue #32 evidence](../planning/m2/validation-issue-32.md).
+
+## Native delivery acceptance — issue #16
+
+`test:integration` builds the API first and includes required native Mailpit capture on isolated loopback ports 11025/18025 under the existing exclusive marked-database lifecycle. Install the pinned checksummed binary with `npm run email:install`; missing binary/occupied ports fail instead of skipping. Fixture mail/private keys live only in ignored state and are removed after tests. Owned failed test sinks can be stopped/cleaned with `node infra/email/local-email.js stop-tests`; never kill arbitrary port listeners. See [email guide](../development/email.md).
+
+Coverage includes concurrent enqueue/claims with independent pools, stale-holder fencing, bounded retry/exhaustion/expired payload purge, ciphertext and key errors, account-global reset fixtures, SMTP capture, possible duplicate delivery after acceptance/ack crash, source/compiled worker signals, and UTC timestamps. The migration harness additionally reconstructs populated pre-queue identity/audit data and verifies preservation; cleanup explicitly includes jobs/reset tokens before referenced rows. Real invitation/reset source races remain #33/#34 gates. Deterministic suites still require no database or installed Mailpit.
+
+Review regressions additionally cover post-DATA SMTP reply trickles on deadline/abort/transport close, readiness EOF/timeout, expired-key restart, new-key enqueue after worker startup, rollback of a claim with missing key material, and competing native starts in independent processes. Lifecycle refusal tests include a live mismatched PID, cleanup while running, descendant/dangling symlinks and inherited relay/forward/webhook settings.
