@@ -167,7 +167,7 @@ it.each(['user', 'organization'])(
       ).rejects.toMatchObject({ code: '23503' });
     }),
 );
-it('cannot create an unscoped client membership before M2', async () =>
+it('cannot create an unscoped client membership without a client', async () =>
   transaction(async (c) => {
     const u = await user(c),
       o = await org(c);
@@ -176,7 +176,10 @@ it('cannot create an unscoped client membership before M2', async () =>
         "INSERT INTO memberships(user_id,organization_id,role) VALUES($1,$2,'CLIENT')",
         [u, o],
       ),
-    ).rejects.toMatchObject({ code: '22P02' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'memberships_role_client_check',
+    });
   }));
 it.each(['user', 'organization'])(
   'restricts deletion of a referenced %s',
@@ -244,7 +247,7 @@ it('rejects invalid session chronology and invalid users', async () => {
     ).rejects.toMatchObject({ code: '23503' });
   });
 });
-it('has lookup/expiry indexes and only the initial feature tables', async () => {
+it('has lookup/expiry indexes and the expected feature tables', async () => {
   const indexes = await pool.query<{ indexname: string }>(
     "SELECT indexname FROM pg_indexes WHERE schemaname='public'",
   );
@@ -262,6 +265,7 @@ it('has lookup/expiry indexes and only the initial feature tables', async () => 
   );
   expect(tables.rows.map((r) => r.tablename)).toEqual([
     '_prisma_migrations',
+    'clients',
     'memberships',
     'organizations',
     'sessions',

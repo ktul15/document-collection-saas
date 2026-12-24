@@ -68,3 +68,9 @@ Readiness still uses bounded SELECT 1 and preserves #4's HTTP behavior. New serv
 ## Dependency maintenance
 
 The CLI dependency tree initially pinned vulnerable Effect/mysql2 versions. Scoped overrides select compatible Effect 3.22.6 and mysql2 3.27.0; generation, schema validation, migration deploy, shadow replay, and integration tests validate the exercised paths. These CLI-only fixes do not add a MySQL service. Keep the overrides documented until upstream removes the need; verify audit and workflows when changing versions. See [the validation record](../planning/m1/validation-issue-5.md) for exact results and platform limitations.
+
+## Client schema upgrade verification — issue #29
+
+The shared guarded integration/browser lifecycle now checks clean migration replay and unchanged redeploy, then reconstructs historical M1 in the same exclusively locked marked test schema. It inserts a synthetic owner/organization/membership/session, records the applied M1 migration via Prisma resolve, deploys the remaining committed migrations, and verifies identity/session preservation and NULL owner client scope before tests. Development/shadow databases are not reset by this phase. Failure exits before running application tests; a subsequent guarded run rebuilds the disposable test schema.
+
+Cleanup includes clients: delete sessions, memberships, clients, then users/organizations; the runner explicitly truncates all five feature tables without CASCADE. Client constraint tests cover same-tenant references, role/client pairing, revoked-row uniqueness, restrictive deletion, transaction rollback and competing membership writes. Scoped API authorization remains #31; client CRUD/archive endpoints remain #32.

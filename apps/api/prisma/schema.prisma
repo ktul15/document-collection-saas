@@ -20,6 +20,7 @@ enum UserStatus {
 enum MembershipRole {
   OWNER
   STAFF
+  CLIENT
 
   @@map("membership_role")
 }
@@ -52,6 +53,7 @@ model Organization {
   remindersEnabled Boolean      @default(true) @map("reminders_enabled")
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  clients          Client[]
   memberships      Membership[]
 
   @@map("organizations")
@@ -61,14 +63,17 @@ model Membership {
   id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organizationId String           @map("organization_id") @db.Uuid
   userId         String           @map("user_id") @db.Uuid
+  clientId       String?          @map("client_id") @db.Uuid
   role           MembershipRole
   status         MembershipStatus @default(ACTIVE)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  client         Client?          @relation(fields: [organizationId, clientId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user           User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([organizationId, userId], map: "memberships_organization_user_key")
+  @@index([organizationId, clientId], map: "memberships_organization_client_idx")
   @@index([userId, status], map: "memberships_user_status_idx")
   @@map("memberships")
 }
@@ -86,4 +91,24 @@ model Session {
   @@index([expiresAt], map: "sessions_expires_at_idx")
   @@index([userId, expiresAt], map: "sessions_user_expiry_idx")
   @@map("sessions")
+}
+
+model Client {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  businessName   String       @map("business_name") @db.VarChar(160)
+  referenceCode  String?      @map("reference_code") @db.VarChar(80)
+  contactName    String?      @map("contact_name") @db.VarChar(120)
+  contactEmail   String?      @map("contact_email") @db.VarChar(320)
+  contactPhone   String?      @map("contact_phone") @db.VarChar(64)
+  internalNotes  String?      @map("internal_notes") @db.Text
+  archivedAt     DateTime?    @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  memberships    Membership[]
+
+  @@unique([organizationId, id], map: "clients_organization_id_key")
+  @@index([organizationId, archivedAt, businessName], map: "clients_organization_archive_name_idx")
+  @@map("clients")
 }
