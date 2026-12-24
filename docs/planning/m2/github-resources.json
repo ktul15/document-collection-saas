@@ -1,0 +1,16 @@
+{
+  "repository": "https://github.com/ktul15/document-collection-saas",
+  "milestoneNumber": 2,
+  "milestoneUrl": "https://github.com/ktul15/document-collection-saas/milestone/2",
+  "projectId": "PVT_kwHOAcao0M4BwwcT",
+  "projectUrl": "https://github.com/users/ktul15/projects/17",
+  "boardUrl": "https://github.com/users/ktul15/projects/17/views/1",
+  "boardName": "M1 Kanban",
+  "boardLayout": "BOARD_LAYOUT",
+  "boardFilter": null,
+  "planningIssue": 27,
+  "branch": "feature/27-m2-implementation-plan",
+  "targetHours": 18,
+  "workingEstimateHours": 42.0,
+  "implementationIssueCount": 14
+}
