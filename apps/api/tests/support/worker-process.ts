@@ -71,7 +71,9 @@ export async function workerProcess(
     }
     if (!delivered)
       throw new Error('Worker process did not deliver synthetic mail.');
-    child.kill('SIGTERM');
+    // Failure-path workers terminate themselves. Signaling after their handlers
+    // detach can replace the expected failure exit with a platform-dependent signal.
+    if (expectedExit === 0) child.kill('SIGTERM');
     const exit = await Promise.race([
       exited,
       delay(6000).then(() => {
