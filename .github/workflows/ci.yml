@@ -98,6 +98,9 @@ jobs:
       - name: Run deterministic tests
         run: npm run test:unit
 
+      - name: Install checksummed native Mailpit v1.35.1
+        run: npm run email:install
+
       - name: Run real PostgreSQL integration tests
         run: npm run test:integration
 
@@ -109,6 +112,10 @@ jobs:
 
       - name: Run real registration browser smoke
         run: npm run test:e2e
+
+      - name: Stop owned test mail sinks
+        if: ${{ always() }}
+        run: node infra/email/local-email.js stop-tests
 
       - name: Stop marked project PostgreSQL cluster
         if: ${{ always() }}

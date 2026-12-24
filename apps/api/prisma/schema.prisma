@@ -40,30 +40,33 @@ enum MembershipStatus {
 }
 
 model User {
-  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String       @unique(map: "users_normalized_email_key") @map("normalized_email") @db.VarChar(320)
-  displayName  String       @map("display_name") @db.VarChar(120)
-  passwordHash String       @map("password_hash") @db.Text
-  status       UserStatus   @default(ACTIVE)
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  memberships  Membership[]
-  auditEvents  AuditEvent[]
-  sessions     Session[]
+  id                   String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                String                   @unique(map: "users_normalized_email_key") @map("normalized_email") @db.VarChar(320)
+  displayName          String                   @map("display_name") @db.VarChar(120)
+  passwordHash         String                   @map("password_hash") @db.Text
+  status               UserStatus               @default(ACTIVE)
+  createdAt            DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  memberships          Membership[]
+  auditEvents          AuditEvent[]
+  sessions             Session[]
+  resetTokens          PasswordResetToken[]
+  accountNotifications AccountNotificationJob[]
 
   @@map("users")
 }
 
 model Organization {
-  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name             String       @db.VarChar(160)
-  timezone         String       @default("UTC") @db.VarChar(64)
-  remindersEnabled Boolean      @default(true) @map("reminders_enabled")
-  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String            @db.VarChar(160)
+  timezone         String            @default("UTC") @db.VarChar(64)
+  remindersEnabled Boolean           @default(true) @map("reminders_enabled")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   auditEvents      AuditEvent[]
   clients          Client[]
   memberships      Membership[]
+  notifications    NotificationJob[]
 
   @@map("organizations")
 }
@@ -138,4 +141,73 @@ model AuditEvent {
   @@index([organizationId, occurredAt, id], map: "audit_events_organization_time_id_idx")
   @@index([actorId], map: "audit_events_actor_idx")
   @@map("audit_events")
+}
+
+model PasswordResetToken {
+  id            String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String                   @map("user_id") @db.Uuid
+  tokenHash     String                   @unique @map("token_hash") @db.Char(64)
+  expiresAt     DateTime                 @map("expires_at") @db.Timestamptz(3)
+  consumedAt    DateTime?                @map("consumed_at") @db.Timestamptz(3)
+  revokedAt     DateTime?                @map("revoked_at") @db.Timestamptz(3)
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  user          User                     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  notifications AccountNotificationJob[]
+
+  @@unique([userId, id])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model NotificationJob {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType       String       @map("event_type") @db.VarChar(40)
+  logicalEventKey String       @map("logical_event_key") @db.VarChar(160)
+  state           String       @default("PENDING") @db.VarChar(16)
+  scheduledAt     DateTime     @default(now()) @map("scheduled_at") @db.Timestamptz(3)
+  attempts        Int          @default(0)
+  maxAttempts     Int          @default(5) @map("max_attempts")
+  expiresAt       DateTime     @map("expires_at") @db.Timestamptz(3)
+  leaseExpiresAt  DateTime?    @map("lease_expires_at") @db.Timestamptz(3)
+  claimToken      String?      @map("claim_token") @db.Uuid
+  contentHash     String       @map("content_hash") @db.Char(64)
+  payload         String?      @db.Text
+  lastErrorCode   String?      @map("last_error_code") @db.VarChar(40)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt      DateTime?    @map("finished_at") @db.Timestamptz(3)
+  organizationId  String       @map("organization_id") @db.Uuid
+  sourceId        String       @map("source_id") @db.Uuid
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, logicalEventKey])
+  @@index([organizationId, state, createdAt, id])
+  @@map("notification_jobs")
+}
+
+model AccountNotificationJob {
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType       String             @map("event_type") @db.VarChar(40)
+  logicalEventKey String             @map("logical_event_key") @db.VarChar(160)
+  state           String             @default("PENDING") @db.VarChar(16)
+  scheduledAt     DateTime           @default(now()) @map("scheduled_at") @db.Timestamptz(3)
+  attempts        Int                @default(0)
+  maxAttempts     Int                @default(5) @map("max_attempts")
+  expiresAt       DateTime           @map("expires_at") @db.Timestamptz(3)
+  leaseExpiresAt  DateTime?          @map("lease_expires_at") @db.Timestamptz(3)
+  claimToken      String?            @map("claim_token") @db.Uuid
+  contentHash     String             @map("content_hash") @db.Char(64)
+  payload         String?            @db.Text
+  lastErrorCode   String?            @map("last_error_code") @db.VarChar(40)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt      DateTime?          @map("finished_at") @db.Timestamptz(3)
+  userId          String             @map("user_id") @db.Uuid
+  resetTokenId    String             @unique @map("reset_token_id") @db.Uuid
+  user            User               @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resetToken      PasswordResetToken @relation(fields: [userId, resetTokenId], references: [userId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([logicalEventKey])
+  @@index([userId])
+  @@map("account_notification_jobs")
 }

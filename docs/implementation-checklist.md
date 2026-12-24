@@ -81,3 +81,14 @@ No client CRUD, invitation/reactivation endpoint, owner transfer, frontend admin
 - [ ] Complete senior review/user fix selection, actual PR CI, merge to dev and GitHub issue/project completion. See [validation](planning/m2/validation-issue-32.md).
 
 Client UI, invitations, requests/files, worker eligibility integration and full M2 acceptance remain later issue gates. No migration, dependency or environment change is required by #32.
+
+## Issue #16 — local durable email foundation
+
+- [x] Native checksummed loopback Mailpit lifecycle and owned-state cleanup.
+- [x] Tenant/account job lanes, minimal reset-token FK anchor and transactional idempotent enqueue.
+- [x] Encrypted short-lived payloads, retained-key validation and terminal/expiry purge.
+- [x] SKIP LOCKED claims, lease fencing, retries/recovery, safe status and graceful shutdown.
+- [x] Deterministic and real PostgreSQL/native SMTP acceptance implemented.
+- [x] Mandatory senior review, user selection of all six fixes, regression verification and repeat review with no findings.
+- [ ] Actual PR CI inspection and merge/issue/project completion; final evidence is attached during delivery.
+- [ ] #33/#34 real invitation/reset producer eligibility and lifecycle integration (separate issues).

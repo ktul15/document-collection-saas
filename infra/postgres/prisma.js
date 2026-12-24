@@ -451,7 +451,7 @@ export async function withTestDatabase(action, signal) {
         'Populated M1 upgrade did not preserve identity/session data.',
       );
     await client.query(
-      'TRUNCATE TABLE audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Clean replay, no-op deploy and populated M1 upgrade passed.');
     // Separately prove that #29 client/contact data survives the new audit migration.
@@ -543,12 +543,81 @@ export async function withTestDatabase(action, signal) {
         'Pre-audit upgrade changed data or backfilled events.',
       );
     await client.query(
-      'TRUNCATE TABLE audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
       'Populated pre-audit client/contact upgrade passed without backfill.',
     );
 
+    // Prove the populated #30 baseline upgrades to the new queue without data changes.
+    await client.query(
+      'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
+    );
+    for (const migration of [
+      '202612230001_identity_tenancy',
+      '20261224075712_client_role',
+      '20261224075713_client_membership_constraints',
+      '20261224114207_security_audits',
+    ]) {
+      await client.query(
+        readFileSync(
+          join(root, 'apps/api/prisma/migrations', migration, 'migration.sql'),
+          'utf8',
+        ),
+      );
+      await runProcess(
+        process.execPath,
+        [
+          join(
+            dirname(require.resolve('prisma/package.json')),
+            'build/index.js',
+          ),
+          'migrate',
+          'resolve',
+          '--applied',
+          migration,
+          '--config',
+          config,
+        ],
+        { cwd: root, env, signal: abort.signal },
+      );
+    }
+    await client.query(`INSERT INTO users(id,normalized_email,display_name,password_hash) VALUES('11111111-1111-4111-8111-111111111111','queue-upgrade@example.test','Synthetic Upgrade','SYNTHETIC_HASH');
+      INSERT INTO organizations(id,name) VALUES('22222222-2222-4222-8222-222222222222','Synthetic Upgrade');
+      INSERT INTO audit_events(organization_id,actor_type,actor_id,action,entity_type,entity_id) VALUES('22222222-2222-4222-8222-222222222222','USER','11111111-1111-4111-8111-111111111111','auth.owner_registered','ORGANIZATION','22222222-2222-4222-8222-222222222222');`);
+    const preQueue = JSON.stringify(
+      (
+        await client.query(
+          `SELECT to_jsonb(u) AS row FROM users u UNION ALL SELECT to_jsonb(o) FROM organizations o UNION ALL SELECT to_jsonb(a) FROM audit_events a`,
+        )
+      ).rows,
+    );
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
+    const postQueue = JSON.stringify(
+      (
+        await client.query(
+          `SELECT to_jsonb(u) AS row FROM users u UNION ALL SELECT to_jsonb(o) FROM organizations o UNION ALL SELECT to_jsonb(a) FROM audit_events a`,
+        )
+      ).rows,
+    );
+    if (preQueue !== postQueue)
+      throw new ToolingError(
+        'Queue migration changed existing identity/audit data.',
+      );
+    await client.query(
+      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
+    );
+    console.info('Populated pre-queue identity/audit upgrade passed.');
     if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
     migrated = true;
     await action(
@@ -564,7 +633,7 @@ export async function withTestDatabase(action, signal) {
             // Cleanup is confined to the same identity-verified, exclusively locked test DB.
             if (migrated)
               await client.query(
-                'TRUNCATE TABLE audit_events, sessions, memberships, clients, organizations, users',
+                'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
               );
           } finally {
             await client.query('SELECT pg_advisory_unlock(687450005)');

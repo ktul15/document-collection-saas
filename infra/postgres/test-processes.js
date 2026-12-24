@@ -8,6 +8,8 @@ export function cleanEnvironment(extra = {}) {
       Object.entries(process.env).filter(
         ([key]) =>
           !key.startsWith('PG') &&
+          !key.startsWith('EMAIL_') &&
+          !key.startsWith('SMTP_') &&
           ![
             'CSRF_SECRET',
             'DATABASE_URL',
@@ -25,7 +27,7 @@ export function cleanEnvironment(extra = {}) {
 export function sanitized(output, env) {
   let text = output;
   for (const [key, value] of Object.entries(env)) {
-    if (key === 'CSRF_SECRET' && value) {
+    if (['CSRF_SECRET', 'EMAIL_PAYLOAD_KEYS'].includes(key) && value) {
       text = text.replaceAll(value, '[REDACTED]');
       continue;
     }
