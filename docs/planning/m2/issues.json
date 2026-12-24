@@ -1,0 +1,283 @@
+[
+  {
+    "key": "sessions",
+    "title": "Secure session lifecycle and authenticated registration",
+    "target": 3.0,
+    "estimate": 6,
+    "deps": [],
+    "files": "apps/api/src/modules/auth/; apps/api/src/middleware/; apps/api/src/config/environment.ts; apps/api/src/app.ts; apps/api/tests/; docs/decisions/0003-server-side-sessions.md; docs/api.md; .env.example; apps/web/src/api/registration.ts; apps/web/src/features/auth/RegisterPage.tsx; apps/web/tests/; infra/postgres/browser-tests.js; infra/postgres/prisma.js; apps/api/tests/support/postgres.ts; .github/workflows/ci.yml",
+    "scope": "Implement POST /auth/login, /auth/logout and GET /auth/me; establish a session after registration in the same database transaction as identity creation. Reuse Argon2 verification and the existing Session table. Define absolute expiry and rotation semantics; never extend expired sessions implicitly. Return safe identity and active workspace/role DTOs. Add a CSRF bootstrap contract and verified Origin plus session-bound CSRF validation for mutations, including login/registration protection against login CSRF. Document local versus production cookie settings and deliberately configured proxy/CORS behavior. Preserve the existing registration browser workflow with CSRF bootstrap, credentials and honest authenticated success messaging; full auth UI remains #35. See docs/planning/m2/issue-28-implementation-plan.md for the detailed contract. Provision isolated generated CSRF test secrets in the real API/browser runners and relevant CI steps without relying on developer .env files or production defaults.",
+    "acceptance": "Login rotates the presented session; logout revokes and clears it. Expired/revoked sessions and disabled users fail every protected call. Registration rollback leaves neither partial identity nor session; cookie issuance follows commit. Authentication failure is generic, rate limited and hashing concurrency bounded. Missing/wrong Origin or CSRF proof is rejected without mutation. Production cookies are HttpOnly/Secure with explicit SameSite/path/domain; responses are no-store. Existing explicit duplicate-registration behavior is documented. Narrow Prisma P2002 translation to the normalized-email constraint; session uniqueness/insert failures roll back safely without being reported as duplicate email. Test a login paused after password verification against credential replacement/session revocation under the same User-row lock; old credentials must not create a surviving session.",
+    "security": "Never log passwords, cookies, CSRF secrets or session tokens; store only bearer-token hashes. Use established randomness/hashing APIs. Tests cover fixation, rotation, logout, expiry, disabled users, cookie flags, CSRF and DB failure.",
+    "deferred": "SSO, MFA, remember-me variants, multi-instance rate-limit infrastructure and production deployment.",
+    "order": 1,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/28",
+    "number": 28,
+    "file": "docs/planning/m2/issues/01-sessions.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV6pQ"
+  },
+  {
+    "key": "client-schema",
+    "title": "Add client-aware membership constraints",
+    "target": 1,
+    "estimate": 2.5,
+    "deps": [
+      "sessions"
+    ],
+    "files": "apps/api/prisma/schema.prisma; apps/api/prisma/migrations/<new>/migration.sql; apps/api/tests/integration/; docs/data-model.md",
+    "scope": "Add Client business name, optional reference/contact metadata/internal notes, archivedAt and tenant keys/indexes. Introduce CLIENT role and required clientId together; OWNER/STAFF must have null clientId. Add same-organization composite foreign keys and preserve unique organization/user membership. Define restricted deletion and explicit revoked-membership reactivation rules.",
+    "acceptance": "Reviewed additive migration applies on clean and existing M1 databases. Cross-tenant client references, CLIENT without a client and staff with a client fail in PostgreSQL. Duplicate organization membership is rejected. Existing owner registrations remain valid.",
+    "security": "Constraints supplement authorization. Do not edit applied M1 migration or generate client code by hand; no schema push. Real DB negative tests verify constraints.",
+    "deferred": "Templates, requests, submissions, storage and contact invitations themselves.",
+    "order": 2,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/29",
+    "number": 29,
+    "file": "docs/planning/m2/issues/02-client-schema.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV61U"
+  },
+  {
+    "key": "audit",
+    "title": "Introduce security-action audit persistence",
+    "target": 0.75,
+    "estimate": 2,
+    "deps": [
+      "client-schema"
+    ],
+    "files": "apps/api/prisma/; apps/api/src/modules/audit/; apps/api/src/modules/auth/; apps/api/tests/; docs/api.md; docs/data-model.md",
+    "scope": "Add tenant-owned append-only AuditEvent and a small transaction-aware sanitized event writer. Wire registration/login/logout and define events for subsequent membership, invitation, reset and client archive/reactivation tasks. Link successful resets to accessible organizations without inventing a tenant for unknown emails. Define global failed-login handling as sanitized operational security logs, not cross-tenant audit data.",
+    "acceptance": "Business transaction rollback removes its audit event. Events contain actor/system identity, action, entity ID, timestamp and bounded whitelisted metadata. Application exposes no update/delete audit API; tokens/passwords and mail bodies never enter audits. Tests assert redaction and rollback.",
+    "security": "Tenant-scoped event writes and access; no sensitive contact/internal-note snapshots. Failed authentication must not reveal whether an email exists.",
+    "deferred": "Full audit viewer and historical backfill; viewer is a later task in this M2 plan.",
+    "order": 3,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/30",
+    "number": 30,
+    "file": "docs/planning/m2/issues/03-audit.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV7AI"
+  },
+  {
+    "key": "authorization",
+    "title": "Enforce workspace roles and membership revocation",
+    "target": 1.5,
+    "estimate": 4,
+    "deps": [
+      "audit"
+    ],
+    "files": "apps/api/src/modules/orgs/; apps/api/src/middleware/; apps/api/tests/; docs/api.md",
+    "scope": "Implement GET/PATCH /organizations/:orgId, GET /members and DELETE /members/:id. Resolve active membership from authenticated identity on every call. Owner-only workspace settings and staff/team administration; owner can revoke staff, owner/staff can revoke client contacts. Validate IANA timezone and reminder preferences. Protect the last owner; omit ownership transfer and role editing. Exclude archived client memberships from usable workspace access.",
+    "acceptance": "Changing browser org/role/client IDs never grants access. Revocation takes effect on the next call using an existing session; other valid workspace memberships remain usable. Staff/client cannot change settings or revoke staff. Last-owner deletion fails under concurrency. Same-organization staff have access to all clients; client-scoped DTOs omit internal notes/contact directory.",
+    "security": "Validate route IDs, recheck actor and target status transactionally where mutation races matter, whitelist writable fields, use 404 for inaccessible resources and 403 for known role denials. Record membership/security changes through audit writer.",
+    "deferred": "Ownership transfer, custom permissions and per-client staff assignment.",
+    "order": 4,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/31",
+    "number": 31,
+    "file": "docs/planning/m2/issues/04-authorization.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV7IQ"
+  },
+  {
+    "key": "clients",
+    "title": "Deliver authorized client management API",
+    "target": 1.25,
+    "estimate": 3,
+    "deps": [
+      "authorization"
+    ],
+    "files": "apps/api/src/modules/clients/; apps/api/tests/; docs/api.md",
+    "scope": "Implement list/create/detail/edit and archive/reactivate client endpoints. Owner/staff manage business name/reference/contact metadata/internal notes; bounded search, active/archive filters, deterministic pagination default 20/max 100. Clients may read only their active own record via a safe projection. Recheck archived-client eligibility on every client call and invitation operation.",
+    "acceptance": "Staff can still view archived records; archive preserves history, disables client access and blocks invitations/new activity. Reactivation restores eligible active memberships, not revoked memberships. Lists/search and guessed IDs cannot cross tenant/client scope. Mutations are validated, CSRF protected and archive/reactivate audited.",
+    "security": "Explicit organization and client query predicates; client DTO never exposes internal notes. No hard delete. Concurrency tests cover archive versus client access/state mutation.",
+    "deferred": "Open/completed request counts, due dates and recurring-rule overview await M3/M5 tables; show honest unavailable sections rather than fabricated zero metrics.",
+    "order": 5,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/32",
+    "number": 32,
+    "file": "docs/planning/m2/issues/05-clients.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV7O4"
+  },
+  {
+    "key": "delivery",
+    "title": "Set up local SMTP sink and durable invitation/reset delivery",
+    "target": 3.0,
+    "estimate": 6,
+    "deps": [
+      "audit"
+    ],
+    "files": "infra/email/; apps/api/prisma/; apps/api/src/modules/notifications/; apps/api/src/worker/; apps/api/src/config/; apps/api/tests/; .env.example; README.md; docs/development/email.md",
+    "scope": "Preserve existing issue #16 and its scope, originating from #3/#15. Choose native Mailpit or equivalent loopback-only SMTP/UI sink; document install/start/readiness/stop/retention/cleanup without Docker. Add notification job model, unique organization/logical-event key, transactional enqueue API and SMTP adapter. Worker uses short SKIP LOCKED claims, leases/claim tokens, bounded retries/backoff, expired-claim recovery and token-guarded completion. Send outside transactions. Provide safe job status/operational logs, bounded indexed expiry cleanup and graceful worker shutdown. Define token-bearing payload storage: hashed acceptance tokens alone cannot reconstruct email; use encrypted short-lived payload with separately configured key, redact it and purge after terminal delivery/expiry. No plaintext bearer tokens in DB payloads. Keep organization invitations in tenant-owned notificationJobs with non-null organizationId. Add a separate accountNotificationJobs lane for global password reset, with required userId/reset-token reference, unique logical event key per reset issuance and no organization dependency. Reuse narrow claim/send/acknowledgment helpers across both lanes; do not invent an organization or fan out reset jobs per membership. The reset producer/eligibility integration lands in #34.",
+    "acceptance": "Synthetic message is captured locally without external delivery. Jobs survive restart; duplicate logical events create one task. Two workers cannot share a valid claim; stale holder cannot acknowledge reclaimed work. Test retry, terminal failure, lease recovery, crash-after-send duplicate risk, DB rollback and graceful shutdown. Recipient/token expiry, revocation and archive eligibility are rechecked immediately before send via typed eligibility hooks; producer integration tests are required in invitation/reset issues. Enabled email with invalid config fails startup; disabled email is explicit and APIs report unavailable behavior honestly. Account reset eligibility depends on ACTIVE user and current unconsumed/unexpired reset token, independently of organization membership revocation/archive. Multi-workspace and zero-active-membership accounts receive one logical reset job per issuance; membership changes alone must not cancel account recovery.",
+    "security": "Loopback listeners, synthetic recipients, encryption key outside DB/repository, no token-bearing bodies in errors/logs/audits. Revalidate organization/client/recipient eligibility for tenant jobs and account/token eligibility for global reset jobs. Never expose account jobs through organization job/status APIs. Document best-effort at-least-once transport and remaining send/revoke race; never claim exactly once.",
+    "deferred": "Recurrence/reminder scans and schedules (M5), new-request/rejection event producers (M3/M4), external provider credentials and Docker/Compose.",
+    "order": 6,
+    "number": 16,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/16",
+    "file": "docs/planning/m2/issues/06-delivery.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhT4rXQ"
+  },
+  {
+    "key": "invitations",
+    "title": "Implement staff and client invitation lifecycle",
+    "target": 2.25,
+    "estimate": 4.5,
+    "deps": [
+      "authorization",
+      "clients",
+      "delivery"
+    ],
+    "files": "apps/api/prisma/; apps/api/src/modules/invitations/; apps/api/src/modules/auth/; apps/api/tests/; docs/api.md",
+    "scope": "Add expiring hashed single-use invitations with same-tenant role/client constraints. Owner invites STAFF; owner/staff invite CLIENT contacts. Implement scoped list/create/revoke and POST /invitations/accept. Existing user must authenticate with exact normalized invited email; new user sets name/password via invitation flow. Creation/reissue atomically persists the invitation, creation audit and email job. Acceptance is a separate transaction: create/reactivate compatible membership (and new User when applicable), consume invitation, audit acceptance and create/rotate the session. Acceptance does not enqueue the invitation-creation email; set the session cookie only after commit. Reject incompatible existing membership instead of silently changing roles/client. Reissue explicitly revokes prior pending invitation and uses a fresh logical event key/token.",
+    "acceptance": "Expiry, revoked/used tokens, wrong email, disabled accounts, archived/foreign client and role escalation are denied. Concurrent accept consumes once and creates one membership; accept/revoke races have one coherent outcome. No public client registration. Mail API failure does not roll back previously committed enqueue; enqueue/DB failure rolls back invitation. Revoke cancels eligibility of unsent mail. Acceptance rotates/establishes session only after successful transaction. Test rollback of creation/reissue across invitation/audit/job and rollback of acceptance across membership/token consumption/audit/session independently.",
+    "security": "Use established secure token generation and hash-only validation; encrypted mail payload via #16. No token in query logs, referrers or analytics; safe app-origin links, rate limits, CSRF and generic public invalid-token responses.",
+    "deferred": "Bulk invitations, owner invites/ownership transfer, role reassignment and unlimited resend automation.",
+    "order": 7,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/33",
+    "number": 33,
+    "file": "docs/planning/m2/issues/07-invitations.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV7iU"
+  },
+  {
+    "key": "reset",
+    "title": "Implement configured password reset",
+    "target": 1,
+    "estimate": 2.5,
+    "deps": [
+      "sessions",
+      "audit",
+      "delivery"
+    ],
+    "files": "apps/api/prisma/; apps/api/src/modules/auth/; apps/api/src/modules/notifications/; apps/api/tests/; docs/api.md",
+    "scope": "Implement POST /auth/password-reset/request and /confirm when delivery is explicitly enabled. Hash expiring single-use tokens; enqueue encrypted short-lived delivery payload transactionally. Give generic request responses for unknown/disabled accounts, bound request rates, and define supersession of old tokens. Confirm changes password and atomically consumes token, invalidates all sessions/other reset tokens and audits affected workspace security actions. Require fresh login after reset. Reset is account-global: enqueue exactly one accountNotificationJobs job per reset-token issuance in the same transaction, keyed by that issuance, for ACTIVE users including those with zero or multiple active memberships. Never require a workspace or enqueue one mail per membership. Membership revocation alone cannot invalidate reset delivery; supersession, token use/expiry and account disablement can. Lock the same User row as login before credential replacement and all-session revocation; login must revalidate the password hash/status after verification under that lock.",
+    "acceptance": "Known and unknown emails have safe equivalent responses with no raw token. Expired/revoked/reused token fails; concurrent confirmation succeeds once. Existing sessions stop working immediately after confirmation. Worker skips superseded/expired reset mail; failures retry durably. Disabled delivery exposes clear unavailable UI/API contract, not simulated success. Synchronize login/reset with barriers: pause login after old-password verification, commit reset, resume login and prove no old-password session remains valid; also test reverse ordering. Test zero/multiple memberships, one reset delivery per issuance and membership revocation without loss of account recovery.",
+    "security": "Prevent enumeration via response content and avoid readily distinguishable timing; bound Argon2 work, redact mail/URLs, CSRF/Origin protection and no automatic login from reset link.",
+    "deferred": "Password-change settings, MFA recovery and production provider verification.",
+    "order": 8,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/34",
+    "number": 34,
+    "file": "docs/planning/m2/issues/08-reset.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV7r8"
+  },
+  {
+    "key": "auth-ui",
+    "title": "Connect authentication and workspace UI",
+    "target": 1,
+    "estimate": 3,
+    "deps": [
+      "authorization",
+      "invitations",
+      "reset"
+    ],
+    "files": "apps/web/src/app/; apps/web/src/api/; apps/web/src/features/auth/; apps/web/src/components/; apps/web/tests/",
+    "scope": "Replace login/portal previews with real session-aware routes. Connect registration session, login/logout, me bootstrap, accessible workspace switcher, invitation acceptance and configured reset screens. Use credentialed transport/CSRF contract and refresh cached identity on mutation/401/403. Multi-workspace selection is validated server-side; client landing exposes only safe account context until requests exist.",
+    "acceptance": "Browser reload retains session; logout clears cached private data. Revoked/archived access stops without stale UI granting actions. Loading/error/empty/unauthorized states, keyboard focus, labels, field/server errors and pending-submit controls work at mobile widths. Tokens are removed from navigation history and excluded from referrers; no bearer token storage in localStorage.",
+    "security": "Route guards improve UX but server remains authoritative. Do not show public client signup or unsanitized token-bearing error text. Recheck workspace permission after switching.",
+    "deferred": "Client request portal and upload/review screens (M3/M4); dashboard metrics.",
+    "order": 9,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/35",
+    "number": 35,
+    "file": "docs/planning/m2/issues/09-auth-ui.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV718"
+  },
+  {
+    "key": "management-ui",
+    "title": "Connect client management and contact invitation UI",
+    "target": 0.5,
+    "estimate": 1.5,
+    "deps": [
+      "auth-ui",
+      "clients",
+      "invitations"
+    ],
+    "files": "apps/web/src/features/clients/; apps/web/src/api/; apps/web/tests/",
+    "scope": "Build client list/detail/create/edit/archive/reactivate and client-contact invitation screens using #32/#33 APIs. Owner and staff can manage clients/contacts; clients see only their safe own account context. Use real API data, bounded pagination, search/active/archive filters and filter reset. Label future request/recurrence overview sections unavailable.",
+    "acceptance": "Loading/error/empty states, deterministic pagination and responsive accessible forms work with the real backend. Archive/reactivate and contact-access revocation require confirmation. Server errors and revoked permissions refresh safely. A client cannot view the directory or internal notes; staff cannot access another tenant.",
+    "security": "Keep internal notes/contact directory out of client-safe DTOs; UI visibility never substitutes for server permission checks. Do not leak invitation tokens through errors or browser storage.",
+    "deferred": "Owner team/settings UI is #39; organization audit API/viewer is #40. Dashboard metrics, request overview and recurring management remain later milestones.",
+    "order": 10,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/36",
+    "number": 36,
+    "file": "docs/planning/m2/issues/10-management-ui.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV79I"
+  },
+  {
+    "key": "team-ui",
+    "title": "Connect owner team and workspace settings UI",
+    "target": 0.25,
+    "estimate": 1,
+    "deps": [
+      "auth-ui",
+      "authorization",
+      "invitations"
+    ],
+    "files": "apps/web/src/features/workspace/; apps/web/src/api/; apps/web/tests/",
+    "scope": "Build owner-only team membership list, staff invitation create/list/revoke, staff access revocation and workspace name/IANA-timezone/default-reminder settings forms using #31/#33 APIs. Show role labels and last-owner refusal clearly. Staff continue managing client contacts via #36, without access to owner team/settings pages.",
+    "acceptance": "Owner can manage staff/invitations and validated settings with persisted API results. Staff/client are denied owner pages and server mutations. Last-owner access cannot be removed. Loading/error/empty/pagination, pending-submit protection, confirmations and mobile keyboard-accessible forms work. Stale membership changes clear unauthorized state.",
+    "security": "Enforce server-backed policies; do not infer authority from selected workspace or cached role. Preserve CSRF protections and avoid bearer tokens in UI state or errors.",
+    "deferred": "Client management UI (#36), audit viewer (#40), ownership transfer, custom permissions and reminder execution (M5).",
+    "number": 39,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/39",
+    "order": 11,
+    "file": "docs/planning/m2/issues/11-team-ui.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUl6oQ"
+  },
+  {
+    "key": "audit-ui",
+    "title": "Deliver owner-only audit history API and UI",
+    "target": 0.25,
+    "estimate": 1.5,
+    "deps": [
+      "auth-ui",
+      "authorization",
+      "audit"
+    ],
+    "files": "apps/api/src/modules/audit/; apps/api/tests/; apps/web/src/features/workspace/; apps/web/src/api/; apps/web/tests/; docs/api.md",
+    "scope": "Implement GET /organizations/:orgId/audit-events and a read-only owner history page with bounded deterministic pagination, whitelisted action/entity/date filters and timestamps. Apply the user-approved owner-only organization-history decision in ADR 0006, resolving the section 4/FR-12 discrepancy. Staff request activity remains M3/M4.",
+    "acceptance": "Owners see sanitized events only in their organization. Staff/client are denied organization history; guessed organization IDs, list/search/filter/pagination cannot cross tenant scope. API exposes no audit update/delete actions. Real UI provides loading/error/empty states, filter reset, accessible responsive history and timestamps.",
+    "security": "Validate filter/ordering inputs, cap page size and sanitize metadata/actor projection. Never expose secrets, private mail bodies or unrelated account-global security activity. Server authorization remains authoritative.",
+    "deferred": "Request-level activity for staff (M3/M4), exports, audit backfill and administrative event editing.",
+    "number": 40,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/40",
+    "order": 12,
+    "file": "docs/planning/m2/issues/12-audit-ui.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUl6tI"
+  },
+  {
+    "key": "seeds",
+    "title": "Add guarded synthetic M2 demo seeds",
+    "target": 0.75,
+    "estimate": 1.5,
+    "deps": [
+      "invitations",
+      "reset",
+      "clients"
+    ],
+    "files": "apps/api/prisma/seed.ts; infra/postgres/; package.json; docs/development/; README.md; apps/api/tests/",
+    "scope": "Add explicit guarded demo seed/reset commands using the existing marked-target safety approach. Seed two fictional organizations with similar client names, owners/staff, two contacts in one tenant and multi-workspace account, active/revoked/archived memberships and sanitized audit history. Define repeat/reseed behavior and demo-only password provisioning; block production, unknown or unmarked targets.",
+    "acceptance": "Two runs yield documented deterministic data without duplicates or effects outside the marked demo target. No SMTP to external recipients and no live bearer tokens seeded. Automated guard tests prove refusal for production/unmarked/foreign resources. Document login accounts as demo-only; keep real credentials out of commits.",
+    "security": "Never reset a target based only on its name or NODE_ENV. Validate host/database/role/marker and exact destructive confirmation per existing helper. Use synthetic reserved-domain addresses.",
+    "deferred": "Templates/requests/files/rules and full lifecycle seeds added with M3\u2013M5; no storage setup or real financial documents.",
+    "order": 13,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/37",
+    "number": 37,
+    "file": "docs/planning/m2/issues/13-seeds.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV8Dk"
+  },
+  {
+    "key": "acceptance",
+    "title": "Verify M2 isolation and end-to-end exit",
+    "target": 1.5,
+    "estimate": 3,
+    "deps": [
+      "management-ui",
+      "team-ui",
+      "audit-ui",
+      "seeds"
+    ],
+    "files": "apps/api/tests/integration/; apps/api/tests/e2e/; apps/web/tests/; .github/workflows/ci.yml; docs/testing/README.md; docs/planning/m2/; docs/implementation-checklist.md; README.md",
+    "scope": "Extend shared guarded real PostgreSQL and Chromium harnesses for registration session, login/logout, workspace switching, client administration, invitation through local sink, reset and revoked access. Add explicit two-tenant and same-tenant two-client read/write/list/search tests, disabled/archived state checks, role matrix, invalid ID handling, token races and worker recovery. Update clean setup, contracts, M2 evidence and M3 handoff; inspect each actual PR CI run before merge.",
+    "acceptance": "Unit/API/database/browser checks exercise persisted state and actual SMTP sink without mocks for acceptance. Capture exact commands/results and remaining limitations. Integration includes CSRF, last-owner races, invitation accept/revoke, reset session invalidation, duplicate jobs, lease reclamation/stale acknowledgment and no cross-scope audit access. M2 is not Done if required delivery/UI/isolation is missing. Files/download isolation is explicitly tracked for #17/M4 rather than claimed tested now. Include account-global reset delivery with zero/multiple memberships and concurrent old-password login/reset regression.",
+    "security": "Reuse exclusive guarded DB lifecycle and synthetic data. CI binds SMTP locally, uses test keys and publishes no email body/token artifacts. Preserve DB-independent unit tests and existing M1 registration checks.",
+    "deferred": "File/download isolation (M4), recurring/reminder load (M5), full manual lifecycle demo (M4), external deployment and production load claims.",
+    "order": 14,
+    "url": "https://github.com/ktul15/document-collection-saas/issues/38",
+    "number": 38,
+    "file": "docs/planning/m2/issues/14-acceptance.md",
+    "projectItemId": "PVTI_lAHOAcao0M4BwwcTzhUV8Lk"
+  }
+]

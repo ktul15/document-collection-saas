@@ -21,4 +21,4 @@ Steps overlap where needed: client-contact invitations depend on the same-tenant
 - Revisit the per-process registration limiter/concurrency cap and deliberate proxy configuration before multi-instance hosting. No production load, backups, financial-file security or compliance guarantee exists.
 - [M4 private storage — #17](https://github.com/ktul15/document-collection-saas/issues/17) remains required before uploads/downloads. M3 introduces templates/requests; M4 completes the manual lifecycle; M5 introduces recurrence/reminders. No SMTP/storage secrets are needed merely to start M1.
 
-No M2 feature is implemented by this handoff. Estimate and create the detailed M2 issue plan before starting its implementation.
+No M2 feature is implemented by this handoff. The [detailed M2 plan](implementation-plan.md) and [issue #28 implementation plan](issue-28-implementation-plan.md) now define the next work; begin implementation only from an updated dev feature branch. Owner-only organization audit access is recorded in [ADR 0006](../../decisions/0006-organization-audit-access.md).

@@ -73,7 +73,9 @@ A **tenant** is one bookkeeping firm, represented by an organization. Each organ
 | View own client requests | As staff | As staff | Own client only |
 | Upload/replace requested documents | No (MVP) | No (MVP) | Own client only |
 | Download files | Within organization | Within organization | Own client only |
-| View organization audit history | Yes | Yes | No |
+| View organization audit history | Yes | No | No |
+
+Organization-wide audit history is owner-only; staff see relevant request-level activity. This resolves the earlier role-table discrepancy in favor of FR-12 (approved during M2 planning; ADR 0006).
 
 For MVP, all staff can see all clients within their own organization. Per-client staff assignment and custom granular permissions are out of scope. Organization owners cannot remove the last owner. Ownership transfer is optional; if omitted, there is exactly one owner created at registration.
 
@@ -364,6 +366,7 @@ Use UUID primary keys. All tenant-scoped tables include a non-null organizationI
 | submissions | organizationId, clientId, requestId, itemId, version, private storage key, original filename, type, size, uploader, current/historical review outcome, reviewer, review time/reason |
 | recurringRules | organizationId, clientId, templateId, timezone, day, due offset, start month, enabled, next occurrence/cursor |
 | notificationJobs | organizationId, logical event key, recipient reference, event type, delivery state, schedule, attempts, lease/token, lastError |
+| accountNotificationJobs | userId, reset-token reference, unique logical event key per reset issuance, delivery state, schedule, attempts, lease/token, lastError; global account recovery with no organization dependency |
 | auditEvents | organizationId, actorType/actorId, action, entityType/entityId, sanitized metadata, timestamp |
 | idempotencyRecords | organizationId, operation, key, request fingerprint, result reference, expiry |
 
@@ -389,6 +392,8 @@ Recommended indexes (adjust after real query design):
 - Idempotency records: unique organizationId + operation + key; index expiry for bounded cleanup. Define the key reuse window explicitly and check expiry transactionally.
 
 Use transactions for request creation, submit/review/cancel transitions, membership activation, durable recurrence advancement and notification/audit enqueue where tied to critical state. Make transaction callbacks safe to retry; never perform non-idempotent external I/O inside retriable DB transactions. For concurrent state changes, lock the shared request row with SELECT ... FOR UPDATE before validating/mutating dependent items and submissions; use a consistent lock order across upload/review/cancel paths. Conditional revision/state updates may supplement locking. Retry deadlocks or serialization failures with bounded retries; return HTTP 409 for stale business state. Confirm completion in the same transaction as approval.
+
+Account recovery is global to a user: enqueue one reset delivery job per token issuance in accountNotificationJobs, including users with zero or multiple active memberships. Never invent a tenant, fan out mail per membership, or cancel account recovery solely because a membership is revoked. Tenant-owned records retain non-null organizationId; account jobs are account-scoped, use required user/token references and are never exposed through organization APIs. Both job lanes use the same bounded claim/acknowledgment rules.
 
 Claim due notification jobs in a short transaction using SELECT ... FOR UPDATE SKIP LOCKED and persist the lease/token before committing. Send email outside the transaction, then conditionally acknowledge using that token. Use the same bounded claim pattern where appropriate for recurrence scans; unique occurrence constraints remain the final duplicate safeguard. PostgreSQL has no automatic TTL cleanup: implement indexed, bounded expiry cleanup in the worker, while enforcing expiration on every relevant request.
 
