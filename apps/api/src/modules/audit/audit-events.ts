@@ -12,6 +12,47 @@ const eventSchema = z
     z
       .object({
         ...identity,
+        action: z.literal('client.created'),
+        entityType: z.literal('CLIENT'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
+        action: z.literal('client.updated'),
+        entityType: z.literal('CLIENT'),
+        metadata: z
+          .object({
+            businessNameChanged: z.boolean(),
+            referenceCodeChanged: z.boolean(),
+            contactNameChanged: z.boolean(),
+            contactEmailChanged: z.boolean(),
+            contactPhoneChanged: z.boolean(),
+            internalNotesChanged: z.boolean(),
+          })
+          .strict(),
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
+        action: z.literal('client.archived'),
+        entityType: z.literal('CLIENT'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
+        action: z.literal('client.reactivated'),
+        entityType: z.literal('CLIENT'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
         action: z.literal('workspace.settings_updated'),
         entityType: z.literal('ORGANIZATION'),
         metadata: z

@@ -1,3 +1,4 @@
+import { createClientService } from '../../src/modules/clients/client-service.js';
 import { createOrganizationService } from '../../src/modules/orgs/org-service.js';
 import { randomUUID } from 'node:crypto';
 import argon2 from 'argon2';
@@ -54,6 +55,7 @@ function services() {
 }
 function app() {
   return createApp({
+    clients: createClientService(opened.persistence.client),
     ...services(),
     config: opened.config,
     organizations: createOrganizationService(opened.persistence.client),

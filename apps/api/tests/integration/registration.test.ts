@@ -1,3 +1,4 @@
+import { createClientService } from '../../src/modules/clients/client-service.js';
 import { createOrganizationService } from '../../src/modules/orgs/org-service.js';
 import { csrfPost } from '../support/http.js';
 import { createSessionService } from '../../src/modules/auth/session-service.js';
@@ -25,6 +26,7 @@ function app(
   registerOwner = createRegistrationService(createRegistrationStore(db.client)),
 ) {
   return createApp({
+    clients: createClientService(db.client),
     config,
     organizations: createOrganizationService(db.client),
     database: db,

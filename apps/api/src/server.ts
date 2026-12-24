@@ -1,3 +1,4 @@
+import { createClientService } from './modules/clients/client-service.js';
 import { createOrganizationService } from './modules/orgs/org-service.js';
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
@@ -57,6 +58,7 @@ export async function startApi() {
           passwordWork,
         ),
         organizations: createOrganizationService(database.client),
+        clients: createClientService(database.client),
         database,
         logger,
         isShuttingDown: shutdown.isShuttingDown,

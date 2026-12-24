@@ -1,3 +1,4 @@
+import { createClientService } from '../../src/modules/clients/client-service.js';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import request from 'supertest';
@@ -36,6 +37,7 @@ function service() {
 }
 function app() {
   return createApp({
+    clients: createClientService(opened.persistence.client),
     config: opened.config,
     database: opened.persistence,
     logger: () => {},
