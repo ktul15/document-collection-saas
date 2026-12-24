@@ -1,6 +1,6 @@
 # API foundation
 
-Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. Issue #6 adds public owner registration. Issue #28 adds session lifecycle, CSRF protection and authenticated owner registration. Issues #29/#30 add client membership constraints and transactional security audits. Issue #31 adds workspace settings, member administration and fresh scoped role authorization. Client CRUD, document workflows and jobs remain unimplemented. Paths below use the `/api/v1` prefix from specification section 11.
+Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. Issue #6 adds public owner registration. Issue #28 adds session lifecycle, CSRF protection and authenticated owner registration. Issues #29/#30 add client membership constraints and transactional security audits. Issue #31 adds workspace settings, member administration and fresh scoped role authorization. Issue #32 adds authorized client management and archive/reactivation. Document workflows and jobs remain unimplemented. Paths below use the `/api/v1` prefix from specification section 11.
 
 ## Health contract
 
@@ -178,7 +178,7 @@ All routes below require an unexpired, unrevoked session for an ACTIVE user. Pre
 
 PATCH trims name (1–160 characters); timezone is 1–64 characters, accepted by the pinned Node IANA timezone implementation, including UTC and supported aliases such as US/Eastern. Offset-only strings are rejected; accepted identifiers are stored as provided. remindersEnabled must be a JSON boolean. Unknown fields/nulls/empty objects are 422. PATCH requires application/json (415 otherwise), existing 16 KiB request limits apply. Example: `{"name":"Synthetic Firm","timezone":"Asia/Kolkata","remindersEnabled":false}`. This persists a default preference only; reminder execution remains M5.
 
-Members query parameters: decimal integer `limit` (default 20, 1–100), `offset` (default 0, 0–1000000), optional `role=OWNER|STAFF|CLIENT`, `status=ACTIVE|REVOKED`. Unknown fields, arrays and unsupported sort/search options are rejected. Stable ordering is createdAt ascending, then id ascending. Every row/count/filter is scoped to the validated organization. Staff contact-directory endpoints are deferred to #32; staff cannot list the organization team.
+Members query parameters: decimal integer `limit` (default 20, 1–100), `offset` (default 0, 0–1000000), optional `role=OWNER|STAFF|CLIENT`, `status=ACTIVE|REVOKED`. Unknown fields, arrays and unsupported sort/search options are rejected. Stable ordering is createdAt ascending, then id ascending. Every row/count/filter is scoped to the validated organization. Staff contact-directory endpoints are described under issue #32 below; staff cannot list the organization team.
 
 PATCH and DELETE use the same auth-bootstrap session-bound CSRF proof and exact configured Origin as auth mutations; bootstrap at GET `/auth/csrf` after sign-in. DELETE accepts no body or an empty JSON object; writable fields are rejected. Responses use no-store. Missing/expired/revoked sessions and disabled accounts return 401; malformed UUIDs/input return 422; inaccessible organization/membership IDs, revoked memberships and archived-client access return 404; known role denials return 403 `FORBIDDEN`. Unknown routes stay 404 without session lookup.
 
@@ -187,3 +187,34 @@ Owner removal/transfer and role editing are unsupported. Removing the sole activ
 A revoked user's existing session immediately loses that workspace on the next scoped call and identity refresh; unrelated valid workspaces remain usable. Operations already holding authorization locks may finish before a competing revocation commits. Known permission denials are rejected before tenant/target mutation locks are acquired. Waiting authorized mutations recheck session/account/membership after locks; they cannot use an earlier middleware identity to bypass committed revocation. See [the lock contract](architecture.md#workspace-mutation-lock-contract--issue-31).
 
 Settings updates and membership revocation use the existing transactional audit writer. `workspace.settings_updated` has ORGANIZATION subject and only `{nameChanged, timezoneChanged, remindersEnabledChanged}` booleans; no-op PATCH writes no event. `membership.revoked` has MEMBERSHIP subject and `{role: STAFF|CLIENT}` metadata. Actor/tenant/subject come from validated persisted state; a repeat revoke emits no event. Audit failure rolls the business mutation back. No membership reactivation API or audit-history reader is added; #33/#40 own those behaviors.
+
+
+## Client management — issue #32
+
+All paths below have prefix `C = /api/v1/organizations/:orgId/clients`. Every call authenticates the current persisted session/account and resolves a usable workspace membership. OWNER/STAFF manage all clients in their firm, including archived records. CLIENT can only GET its own active detail; role fields, organization IDs and client IDs supplied by the browser never grant authority.
+
+| Method/path | Contract |
+|---|---|
+| GET `C` | Owner/staff directory; `{items,total,limit,offset}`. |
+| POST `C` | Owner/staff create; 201 `{client}`. Creates no account, membership or invitation. |
+| GET `C/:clientId` | Owner/staff full metadata; client receives only `{client:{id,businessName}}` for its own active record. |
+| PATCH `C/:clientId` | Owner/staff metadata update, including archived records; 200 `{client}`. |
+| POST `C/:clientId/archive` | Owner/staff archive; 200 `{client}`. Repeat preserves the original timestamp and emits no new event. |
+| POST `C/:clientId/reactivate` | Owner/staff reactivate; 200 `{client}`. Already-active repeat emits no event. |
+| GET `C/:clientId/contacts` | Owner/staff client-scoped membership directory, including archived clients. |
+
+Create requires trimmed nonempty `businessName` (max 160 characters). Optional nullable fields: `referenceCode` (80), `contactName` (120), `contactEmail` (320, validated and lowercased), `contactPhone` (64, bounded text), `internalNotes` (4000). Trim optional strings; blanks become null. PATCH omission preserves a field; null clears an optional field. PATCH must have at least one field. Reference code/email are nonunique metadata. NUL characters in text metadata/search return 422 before persistence. Unknown fields, writable tenant IDs, role/membership data and timestamps are rejected. The existing 16 KiB body limit still applies, including multibyte text. Required bodies use application/json; archive/reactivate accept no body or an empty JSON object only.
+
+Staff client DTO keys are `id,businessName,referenceCode,contactName,contactEmail,contactPhone,internalNotes,archivedAt,createdAt,updatedAt`. Client-safe detail selects only id/businessName directly from persistence. No request counts, due dates or recurring overview are available before M3/M5; these endpoints do not return fabricated metrics.
+
+List query accepts only `search` (trimmed, max 160, empty means none), `status=active|archived|all` (default active), decimal `limit` (default 20, 1–100), and `offset` (default 0, 0–1000000). Search matches case-insensitive literal substrings in businessName/referenceCode: percent, underscore and backslash are escaped, not wildcard operators. Ordering is businessName then UUID ascending. Count/items share a RepeatableRead snapshot and identical tenant/filter predicates. Offset pagination may shift between separate calls if data changes. Arrays/repeated keys, unknown query fields and arbitrary sorting are rejected.
+
+Contacts query accepts only `status=ACTIVE|REVOKED|all` (default ACTIVE), and the same limit/offset bounds. It returns `{items,total,limit,offset}` ordered by createdAt then UUID ascending, selecting membership `{id,status,createdAt,user:{id,displayName,email}}` with organizationId/clientId/CLIENT-role predicates. Disabled contacts may remain listed as historical records; this does not grant access. Revoke with the existing `DELETE /organizations/:orgId/members/:membershipId`; the organization team directory remains owner-only. Invitation creation and membership reactivation remain #33.
+
+Mutations require exact configured Origin and the existing session-bound X-CSRF-Token from `/auth/csrf`. Responses use no-store. Invalid session/account returns 401, malformed UUID/input 422, inaccessible tenant/client or other-client detail 404, and known forbidden role capability 403. Standard CSRF, body/media and generic database-error contracts remain unchanged. No hard-delete API exists.
+
+Archive preserves client metadata, all memberships and history. Contacts immediately lose this workspace on subsequent calls and `/auth/me`, while other workspaces remain usable. Reactivation clears archivedAt only; revoked memberships, disabled accounts and expired/revoked sessions remain denied. Staff may maintain archived metadata and revoke archived contacts. Reads already using an authorized snapshot may finish; operations serialized before archive may commit first.
+
+Client mutations lock actor User then Organization, rechecking session/account/membership after waiting, then perform tenant-scoped conditional writes and transactional audit inserts. Actions `client.created`, `client.updated`, `client.archived`, `client.reactivated` use CLIENT entity UUID; updated metadata is only the six fixed changed-field booleans, all others use `{}`. No detail values are audited. No-op edits/transitions emit no event; audit failure rolls back state.
+
+Future invitation create/reissue/accept (#33), delivery (#16), request/upload and recurring/reminder producers must use `requireActiveClient` inside their transaction after the same ordered authority locks, with their own recipient/state checks. This API provides the eligibility boundary; those absent producers are not implemented or end-to-end verified here. See [architecture locking](architecture.md#client-lifecycle-and-future-producers--issue-32) and [validation](planning/m2/validation-issue-32.md).

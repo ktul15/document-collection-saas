@@ -39,6 +39,30 @@ export function dependencies() {
         >()
         .mockResolvedValue(undefined),
     },
+    clients: {
+      list: vi.fn<
+        import('../src/modules/clients/client-service.js').ClientService['list']
+      >(),
+      details:
+        vi.fn<
+          import('../src/modules/clients/client-service.js').ClientService['details']
+        >(),
+      contacts:
+        vi.fn<
+          import('../src/modules/clients/client-service.js').ClientService['contacts']
+        >(),
+      create:
+        vi.fn<
+          import('../src/modules/clients/client-service.js').ClientService['create']
+        >(),
+      edit: vi.fn<
+        import('../src/modules/clients/client-service.js').ClientService['edit']
+      >(),
+      setArchived:
+        vi.fn<
+          import('../src/modules/clients/client-service.js').ClientService['setArchived']
+        >(),
+    },
     organizations: {
       details:
         vi.fn<
