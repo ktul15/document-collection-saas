@@ -1,6 +1,6 @@
 # API foundation
 
-Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. Issue #6 adds public owner registration. Issue #28 adds session lifecycle, CSRF protection and authenticated owner registration. Issues #29/#30 add client membership constraints and transactional security audits. Organization-scoped role authorization, business workflows and jobs remain unimplemented. Paths below use the `/api/v1` prefix from specification section 11.
+Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. Issue #6 adds public owner registration. Issue #28 adds session lifecycle, CSRF protection and authenticated owner registration. Issues #29/#30 add client membership constraints and transactional security audits. Issue #31 adds workspace settings, member administration and fresh scoped role authorization. Client CRUD, document workflows and jobs remain unimplemented. Paths below use the `/api/v1` prefix from specification section 11.
 
 ## Health contract
 
@@ -114,7 +114,7 @@ The cookie authenticates the new owner; raw session bearer/hash never appear in 
 |---|---|
 | GET `/auth/csrf` | Return `{ csrfToken }`, bound to the current valid session or a signed anonymous context. |
 | POST `/auth/login` | Strict `{ email, password }`, normalized email and exact password bytes (1–128 code units); generic invalid-credential response. Issue a fresh session and revoke the presented valid session atomically. |
-| GET `/auth/me` | Return safe current user, absolute expiry and current ACTIVE workspace memberships; no accessible workspaces means `[]`, not authentication failure. |
+| GET `/auth/me` | Return safe current user, absolute expiry and current usable ACTIVE workspace memberships (CLIENT requires an unarchived client); no accessible workspaces means `[]`, not authentication failure. |
 | POST `/auth/logout` | Revoke presented session and clear host-only session/CSRF/context cookies; 204. Idempotent anonymous logout requires a valid anonymous CSRF context. |
 
 Paths use `/api/v1`. All auth responses are `no-store`. Successful login/me identity shape:
@@ -135,7 +135,7 @@ Fetch `/auth/csrf` with credentials before each mutation and submit the proof vi
 
 Login returns generic `401 INVALID_CREDENTIALS` for wrong/unknown/disabled accounts, with bounded dummy Argon2 verification for unknown/disabled accounts. Registration's explicit duplicate-email response is intentionally retained. Registration/login/CSRF bootstrap/logout limits are respectively 10/20/120/60 per socket IP per 15 minutes, with 429 and Retry-After. Their in-memory state resets on restart and is per process. Password-work capacity is shared and bounded at two; saturation returns 503. Proxy trust remains false. All errors remain sanitized and include request IDs; database outages in auth fail closed with safe internal errors, while readiness returns 503 independently.
 
-Login verifies Argon2 outside transactions, then locks its User row and rechecks the exact verified hash and ACTIVE status before inserting its session. Future reset (#34) must acquire the same row lock before password replacement/all-session revocation; tests simulate both orderings now. Concurrent rotations of the same presented session cannot both succeed; a stale attempt is denied. Logout/reset does not rely on cleanup. Reset itself, scoped client eligibility (#31) and cleanup execution (#16) remain deferred; #29 adds structural client constraints and #30 adds the audit behavior below.
+Login verifies Argon2 outside transactions, then locks its User row and rechecks the exact verified hash and ACTIVE status before inserting its session. Future reset (#34) must acquire the same row lock before password replacement/all-session revocation; tests simulate both orderings now. Concurrent rotations of the same presented session cannot both succeed; a stale attempt is denied. Logout/reset does not rely on cleanup. Reset itself and cleanup execution (#16) remain deferred; #31 implements scoped client eligibility; #29 adds structural client constraints and #30 adds the audit behavior below.
 
 ## Web integration
 
@@ -143,7 +143,7 @@ The registration transport bootstraps CSRF, sends credentialed same-origin JSON 
 
 ## Client membership schema — issue #29
 
-MembershipRole now includes CLIENT. PostgreSQL requires a same-organization clientId for CLIENT and NULL clientId for OWNER/STAFF, including revoked rows. Owner registration continues to create an OWNER with NULL clientId. Client metadata is persistence only: no client CRUD, archive, invitation or scoped authorization endpoint is added here. Those services must recheck membership/account/client eligibility and exclude internal notes from client-safe responses. The existing `/auth/me` workspace response is identity discovery, not a scoped authorization grant. See [the data model](data-model.md) for reactivation and deletion rules.
+MembershipRole now includes CLIENT. PostgreSQL requires a same-organization clientId for CLIENT and NULL clientId for OWNER/STAFF, including revoked rows. Owner registration continues to create an OWNER with NULL clientId. Client metadata is persistence only: no client CRUD, archive, invitation or scoped authorization endpoint is added here. Those services must recheck membership/account/client eligibility and exclude internal notes from client-safe responses. The `/auth/me` workspace response filters usable memberships, but remains identity discovery, not a scoped authorization grant. See [the data model](data-model.md) for reactivation and deletion rules.
 
 ## Transactional security audits — issue #30
 
@@ -162,4 +162,28 @@ Failed credential checks emit `security.login_failed` operational logs with only
 
 The audit writer validates controlled action/entity/actor shapes and reconstructs bounded metadata. No credentials, session identifiers, tokens/hashes, request snapshots, contact/internal-note content, URLs or mail bodies are accepted. No audit endpoint is introduced. #40 will add owner-only paginated organization history; staff request-level activity remains M3/M4.
 
-Future producer contracts: #31 writes membership revocation/reactivation and settings changed-field enums; #32 writes client create/update/archive/reactivate using same-tenant IDs without detail snapshots; #33 writes invitation issue/reissue/revoke/accept using invitation UUID and role without invited email/token; #34 writes successful password reset in the same password/token/session transaction, associating only current eligible organizations. Global recovery still works with zero memberships; unknown-email reset requests never invent tenant history. Producers must extend the explicit action schemas and test transaction rollback when they land. SYSTEM actors are supported for future worker actions; the current idle worker emits none.
+Producer contracts: #31 writes membership revocation and fixed settings changed-field booleans (reactivation remains #33); #32 writes client create/update/archive/reactivate using same-tenant IDs without detail snapshots; #33 writes invitation issue/reissue/revoke/accept using invitation UUID and role without invited email/token; #34 writes successful password reset in the same password/token/session transaction, associating only current eligible organizations. Global recovery still works with zero memberships; unknown-email reset requests never invent tenant history. Producers must extend the explicit action schemas and test transaction rollback when they land. SYSTEM actors are supported for future worker actions; the current idle worker emits none.
+
+
+## Workspace authorization and membership revocation — issue #31
+
+All routes below require an unexpired, unrevoked session for an ACTIVE user. Prefix `O` means `/api/v1/organizations/:orgId`. The organization UUID selects a workspace; only a current persisted ACTIVE membership grants access. CLIENT additionally requires its same-organization client to be unarchived. Browser-supplied roles/client IDs never authorize anything. `/auth/me` and login identity discovery apply the same eligibility predicate; no usable memberships returns `workspaces: []` without invalidating the account session.
+
+| Method/path | Contract |
+|---|---|
+| GET `O` | Any usable member: `{organization, membership: {id, role, clientId}}`. Owner organization projection is `{id, name, timezone, remindersEnabled}`; staff/client receive `{id, name, timezone}`. No other memberships, client notes or contact directory. |
+| PATCH `O` | Owner only; nonempty strict partial object of `name`, `timezone`, `remindersEnabled`. Returns `{organization: {id, name, timezone, remindersEnabled}}`. |
+| GET `O/members` | Owner only; `{items, total, limit, offset}` with a consistent transaction snapshot. Rows contain `{id, role, status, clientId, createdAt, user: {id, displayName, email}}`. Includes revoked memberships unless filtered. |
+| DELETE `O/members/:id` | Owner revokes STAFF/CLIENT; staff revokes CLIENT only. `:id` is a Membership UUID. Soft revoke, 204; authorized repeat is 204 with no duplicate event. No global session revocation. |
+
+PATCH trims name (1–160 characters); timezone is 1–64 characters, accepted by the pinned Node IANA timezone implementation, including UTC and supported aliases such as US/Eastern. Offset-only strings are rejected; accepted identifiers are stored as provided. remindersEnabled must be a JSON boolean. Unknown fields/nulls/empty objects are 422. PATCH requires application/json (415 otherwise), existing 16 KiB request limits apply. Example: `{"name":"Synthetic Firm","timezone":"Asia/Kolkata","remindersEnabled":false}`. This persists a default preference only; reminder execution remains M5.
+
+Members query parameters: decimal integer `limit` (default 20, 1–100), `offset` (default 0, 0–1000000), optional `role=OWNER|STAFF|CLIENT`, `status=ACTIVE|REVOKED`. Unknown fields, arrays and unsupported sort/search options are rejected. Stable ordering is createdAt ascending, then id ascending. Every row/count/filter is scoped to the validated organization. Staff contact-directory endpoints are deferred to #32; staff cannot list the organization team.
+
+PATCH and DELETE use the same auth-bootstrap session-bound CSRF proof and exact configured Origin as auth mutations; bootstrap at GET `/auth/csrf` after sign-in. DELETE accepts no body or an empty JSON object; writable fields are rejected. Responses use no-store. Missing/expired/revoked sessions and disabled accounts return 401; malformed UUIDs/input return 422; inaccessible organization/membership IDs, revoked memberships and archived-client access return 404; known role denials return 403 `FORBIDDEN`. Unknown routes stay 404 without session lookup.
+
+Owner removal/transfer and role editing are unsupported. Removing the sole active owner returns 409 `LAST_OWNER_REQUIRED`; removing an owner in a defensive multi-owner fixture returns 403. No owner deletion is performed. Staff cannot revoke owners or staff, including itself; clients cannot revoke anyone. Client archive does not revoke a membership, and reactivation restores access only for still-ACTIVE contacts. Staff/owners can revoke contacts of archived clients.
+
+A revoked user's existing session immediately loses that workspace on the next scoped call and identity refresh; unrelated valid workspaces remain usable. Operations already holding authorization locks may finish before a competing revocation commits. Known permission denials are rejected before tenant/target mutation locks are acquired. Waiting authorized mutations recheck session/account/membership after locks; they cannot use an earlier middleware identity to bypass committed revocation. See [the lock contract](architecture.md#workspace-mutation-lock-contract--issue-31).
+
+Settings updates and membership revocation use the existing transactional audit writer. `workspace.settings_updated` has ORGANIZATION subject and only `{nameChanged, timezoneChanged, remindersEnabledChanged}` booleans; no-op PATCH writes no event. `membership.revoked` has MEMBERSHIP subject and `{role: STAFF|CLIENT}` metadata. Actor/tenant/subject come from validated persisted state; a repeat revoke emits no event. Audit failure rolls the business mutation back. No membership reactivation API or audit-history reader is added; #33/#40 own those behaviors.

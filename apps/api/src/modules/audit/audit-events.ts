@@ -12,6 +12,28 @@ const eventSchema = z
     z
       .object({
         ...identity,
+        action: z.literal('workspace.settings_updated'),
+        entityType: z.literal('ORGANIZATION'),
+        metadata: z
+          .object({
+            nameChanged: z.boolean(),
+            timezoneChanged: z.boolean(),
+            remindersEnabledChanged: z.boolean(),
+          })
+          .strict(),
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
+        action: z.literal('membership.revoked'),
+        entityType: z.literal('MEMBERSHIP'),
+        metadata: z.object({ role: z.enum(['STAFF', 'CLIENT']) }).strict(),
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
         action: z.literal('auth.owner_registered'),
         entityType: z.literal('ORGANIZATION'),
         metadata: emptyMetadata,

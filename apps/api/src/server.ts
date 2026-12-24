@@ -1,3 +1,4 @@
+import { createOrganizationService } from './modules/orgs/org-service.js';
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { loadConfiguration } from './config/environment.js';
@@ -55,6 +56,7 @@ export async function startApi() {
           config.sessionTtlSeconds,
           passwordWork,
         ),
+        organizations: createOrganizationService(database.client),
         database,
         logger,
         isShuttingDown: shutdown.isShuttingDown,

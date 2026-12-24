@@ -1,3 +1,4 @@
+import { createOrganizationService } from '../../src/modules/orgs/org-service.js';
 import { csrfPost } from '../support/http.js';
 import { createSessionService } from '../../src/modules/auth/session-service.js';
 import argon2 from 'argon2';
@@ -25,6 +26,7 @@ function app(
 ) {
   return createApp({
     config,
+    organizations: createOrganizationService(db.client),
     database: db,
     registerOwner,
     sessions: createSessionService(db.client),

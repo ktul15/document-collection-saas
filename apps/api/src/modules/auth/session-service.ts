@@ -1,3 +1,4 @@
+import { usableMembership } from '../../middleware/workspace-authorization.js';
 import argon2 from 'argon2';
 import { recordAccountEvent } from '../audit/audit-writer.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
@@ -39,7 +40,7 @@ export function createSessionService(
               email: true,
               displayName: true,
               memberships: {
-                where: { status: 'ACTIVE' },
+                where: usableMembership,
                 orderBy: { organizationId: 'asc' },
                 select: {
                   id: true,

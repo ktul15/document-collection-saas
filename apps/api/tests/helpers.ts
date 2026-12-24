@@ -39,6 +39,24 @@ export function dependencies() {
         >()
         .mockResolvedValue(undefined),
     },
+    organizations: {
+      details:
+        vi.fn<
+          import('../src/modules/orgs/org-service.js').OrganizationService['details']
+        >(),
+      members:
+        vi.fn<
+          import('../src/modules/orgs/org-service.js').OrganizationService['members']
+        >(),
+      settings:
+        vi.fn<
+          import('../src/modules/orgs/org-service.js').OrganizationService['settings']
+        >(),
+      revoke:
+        vi.fn<
+          import('../src/modules/orgs/org-service.js').OrganizationService['revoke']
+        >(),
+    },
     database,
     logger: createLogger('api', (line) => lines.push(line)),
     lines,

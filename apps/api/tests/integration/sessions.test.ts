@@ -1,3 +1,4 @@
+import { createOrganizationService } from '../../src/modules/orgs/org-service.js';
 import request from 'supertest';
 import argon2 from 'argon2';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -46,6 +47,7 @@ function app() {
   return createApp({
     ...services(),
     config: opened.config,
+    organizations: createOrganizationService(opened.persistence.client),
     database: opened.persistence,
     logger: () => {},
   });
