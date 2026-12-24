@@ -1,6 +1,6 @@
 # API foundation
 
-Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. Issue #6 adds public owner registration. Issue #28 adds session lifecycle, CSRF protection and authenticated owner registration. Organization-scoped role authorization, business workflows and jobs remain unimplemented. Paths below use the `/api/v1` prefix from specification section 11.
+Issue #4 implements configuration, health, safe errors/logging, and process lifecycle. Issue #5 supplies a four-table Prisma schema and shared-pool typed client. Issue #6 adds public owner registration. Issue #28 adds session lifecycle, CSRF protection and authenticated owner registration. Issues #29/#30 add client membership constraints and transactional security audits. Organization-scoped role authorization, business workflows and jobs remain unimplemented. Paths below use the `/api/v1` prefix from specification section 11.
 
 ## Health contract
 
@@ -94,7 +94,7 @@ Run `npm run test:unit` for deterministic infrastructure/frontend/API tests with
 
 Names are trimmed and must contain 1–120 (`name`) or 1–160 (`organizationName`) characters. Email is trimmed, lowercased, validated, and limited to 320 characters. Password length is 15–128 JavaScript UTF-16 code units; spaces are allowed and preserved without normalization/truncation. Unknown fields, including organization IDs, roles, and statuses, are rejected. The existing 16 KiB JSON limit still applies.
 
-A `201` response contains only `user: {id, email, displayName}`, `organization: {id, name, timezone, remindersEnabled}`, and `membership: {id, role, status}`. Role/status are server-selected OWNER/ACTIVE; organization defaults are UTC/reminders enabled. User, organization, membership and hashed session commit atomically; the HTTP cookie is issued only after commit. An authenticated registration also revokes the presented session in that transaction. Failed registration preserves the prior session. Passwords use salted Argon2id (`memoryCost: 19456` KiB, `timeCost: 2`, `parallelism: 1`) via the pinned established library, before entering the transaction. Stored hashes encode their parameters. Hashes, submitted passwords, SQL errors and request bodies never appear in responses/logs.
+A `201` response contains only `user: {id, email, displayName}`, `organization: {id, name, timezone, remindersEnabled}`, and `membership: {id, role, status}`. Role/status are server-selected OWNER/ACTIVE; organization defaults are UTC/reminders enabled. User, organization, membership, hashed session and registration audit commit atomically; the HTTP cookie is issued only after commit. An authenticated registration also revokes the presented session in that transaction. Failed registration preserves the prior session. Passwords use salted Argon2id (`memoryCost: 19456` KiB, `timeCost: 2`, `parallelism: 1`) via the pinned established library, before entering the transaction. Stored hashes encode their parameters. Hashes, submitted passwords, SQL errors and request bodies never appear in responses/logs.
 
 | Status/code | Meaning |
 |---|---|
@@ -135,7 +135,7 @@ Fetch `/auth/csrf` with credentials before each mutation and submit the proof vi
 
 Login returns generic `401 INVALID_CREDENTIALS` for wrong/unknown/disabled accounts, with bounded dummy Argon2 verification for unknown/disabled accounts. Registration's explicit duplicate-email response is intentionally retained. Registration/login/CSRF bootstrap/logout limits are respectively 10/20/120/60 per socket IP per 15 minutes, with 429 and Retry-After. Their in-memory state resets on restart and is per process. Password-work capacity is shared and bounded at two; saturation returns 503. Proxy trust remains false. All errors remain sanitized and include request IDs; database outages in auth fail closed with safe internal errors, while readiness returns 503 independently.
 
-Login verifies Argon2 outside transactions, then locks its User row and rechecks the exact verified hash and ACTIVE status before inserting its session. Future reset (#34) must acquire the same row lock before password replacement/all-session revocation; tests simulate both orderings now. Concurrent rotations of the same presented session cannot both succeed; a stale attempt is denied. Logout/reset does not rely on cleanup. Reset itself, audits (#30), client eligibility (#29/#31) and cleanup execution (#16) are not implemented here.
+Login verifies Argon2 outside transactions, then locks its User row and rechecks the exact verified hash and ACTIVE status before inserting its session. Future reset (#34) must acquire the same row lock before password replacement/all-session revocation; tests simulate both orderings now. Concurrent rotations of the same presented session cannot both succeed; a stale attempt is denied. Logout/reset does not rely on cleanup. Reset itself, scoped client eligibility (#31) and cleanup execution (#16) remain deferred; #29 adds structural client constraints and #30 adds the audit behavior below.
 
 ## Web integration
 
@@ -144,3 +144,22 @@ The registration transport bootstraps CSRF, sends credentialed same-origin JSON 
 ## Client membership schema — issue #29
 
 MembershipRole now includes CLIENT. PostgreSQL requires a same-organization clientId for CLIENT and NULL clientId for OWNER/STAFF, including revoked rows. Owner registration continues to create an OWNER with NULL clientId. Client metadata is persistence only: no client CRUD, archive, invitation or scoped authorization endpoint is added here. Those services must recheck membership/account/client eligibility and exclude internal notes from client-safe responses. The existing `/auth/me` workspace response is identity discovery, not a scoped authorization grant. See [the data model](data-model.md) for reactivation and deletion rules.
+
+## Transactional security audits — issue #30
+
+| Successful state change | Tenant audit action / metadata |
+|---|---|
+| Owner registration | `auth.owner_registered`, new organization subject, `{}`. |
+| Login | `auth.login_succeeded`, target user subject, `{}`. |
+| Explicit logout changing a session to revoked | `auth.logout_succeeded`, previous user subject, `{}`. |
+| Actual session replacement during login/registration | `auth.session_replaced`, previous user subject, `{ reason: "LOGIN" }` or `{ reason: "REGISTRATION" }`. |
+
+These writes use the same transaction as the state change. Audit failure returns the normal sanitized internal error, rolls back new identities/sessions/revocations, and never sends a successful new/cleared session cookie. Repeated/anonymous/stale logout emits no extra success history. A response failure after commit may still leave a committed action; callers must not automatically retry mutations to hide ambiguous outcomes. Read-only identity/CSRF calls and expiry do not create success events. There is no historical backfill.
+
+Account events are associated only with current ACTIVE organization memberships; CLIENT also needs an unarchived client. Accounts without eligible memberships still authenticate/logout and create no tenant rows. Cross-account cookies are handled separately: target login and prior-account replacement events each mention only their own account and organizations. This is history attribution, not scoped authorization. User locks cover all existing accounts involved in a cross-account login in sorted UUID order; reset/disable producers must acquire the same User locks before credential/session changes.
+
+Failed credential checks emit `security.login_failed` operational logs with only generic INVALID_CREDENTIALS/401 and the server requestId, in addition to normal safe HTTP diagnostics. Unknown emails, wrong passwords and disabled users have the same classification. No submitted email, account/tenant/IP identity, password or detailed failure reason enters these logs or tenant audits. Other errors retain their own safe HTTP classification.
+
+The audit writer validates controlled action/entity/actor shapes and reconstructs bounded metadata. No credentials, session identifiers, tokens/hashes, request snapshots, contact/internal-note content, URLs or mail bodies are accepted. No audit endpoint is introduced. #40 will add owner-only paginated organization history; staff request-level activity remains M3/M4.
+
+Future producer contracts: #31 writes membership revocation/reactivation and settings changed-field enums; #32 writes client create/update/archive/reactivate using same-tenant IDs without detail snapshots; #33 writes invitation issue/reissue/revoke/accept using invitation UUID and role without invited email/token; #34 writes successful password reset in the same password/token/session transaction, associating only current eligible organizations. Global recovery still works with zero memberships; unknown-email reset requests never invent tenant history. Producers must extend the explicit action schemas and test transaction rollback when they land. SYSTEM actors are supported for future worker actions; the current idle worker emits none.

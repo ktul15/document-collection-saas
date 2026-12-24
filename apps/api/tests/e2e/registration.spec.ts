@@ -118,6 +118,22 @@ test('owner registration persists through the real UI/API on a mobile viewport',
       { email: fixture.email, password: fixture.password },
     );
     expect(lifecycle).toEqual({ login: 200, logout: 204, me: 401 });
+    const events = await persistence.client.auditEvent.findMany({
+      orderBy: { action: 'asc' },
+    });
+    expect(events.map((event) => event.action)).toEqual([
+      'auth.login_succeeded',
+      'auth.logout_succeeded',
+      'auth.owner_registered',
+      'auth.session_replaced',
+    ]);
+    for (const event of events) {
+      expect(event.organizationId).toBe(user.memberships[0]!.organizationId);
+      expect(event.actorId).toBe(user.id);
+      expect(event.metadata).toEqual(
+        event.action === 'auth.session_replaced' ? { reason: 'LOGIN' } : {},
+      );
+    }
     expect(
       await persistence.client.session.count({ where: { revokedAt: null } }),
     ).toBe(0);

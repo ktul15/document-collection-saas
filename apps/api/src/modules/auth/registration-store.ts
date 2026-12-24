@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../middleware/errors.js';
+import { recordAccountEvent, writeAuditEvents } from '../audit/audit-writer.js';
 import type { SessionGrant } from './session-token.js';
 import {
   lockUser,
@@ -47,6 +48,22 @@ export function createRegistrationStore(client: PrismaClient) {
             expiresAt: grant.expiresAt,
           },
         });
+        await writeAuditEvents(tx, [
+          {
+            organizationId: organization.id,
+            actorType: 'USER',
+            actorId: user.id,
+            action: 'auth.owner_registered',
+            entityType: 'ORGANIZATION',
+            entityId: organization.id,
+            metadata: {},
+          },
+        ]);
+        if (previous)
+          await recordAccountEvent(tx, previous.userId, {
+            action: 'auth.session_replaced',
+            metadata: { reason: 'REGISTRATION' },
+          });
         return { user, organization, membership };
       });
     } catch (error) {

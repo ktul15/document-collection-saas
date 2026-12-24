@@ -451,9 +451,103 @@ export async function withTestDatabase(action, signal) {
         'Populated M1 upgrade did not preserve identity/session data.',
       );
     await client.query(
-      'TRUNCATE TABLE sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Clean replay, no-op deploy and populated M1 upgrade passed.');
+    // Separately prove that #29 client/contact data survives the new audit migration.
+    await client.query(
+      'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
+    );
+    for (const migration of [
+      '202612230001_identity_tenancy',
+      '20261224075712_client_role',
+      '20261224075713_client_membership_constraints',
+    ]) {
+      await client.query(
+        readFileSync(
+          join(root, 'apps/api/prisma/migrations', migration, 'migration.sql'),
+          'utf8',
+        ),
+      );
+      await runProcess(
+        process.execPath,
+        [
+          join(
+            dirname(require.resolve('prisma/package.json')),
+            'build/index.js',
+          ),
+          'migrate',
+          'resolve',
+          '--applied',
+          migration,
+          '--config',
+          config,
+        ],
+        { cwd: root, env, signal: abort.signal },
+      );
+    }
+    await client.query(`
+      WITH u AS (
+        INSERT INTO users(normalized_email,display_name,password_hash)
+        VALUES('preaudit@example.test','Synthetic Contact','SYNTHETIC_HASH_ONLY') RETURNING id
+      ), o AS (
+        INSERT INTO organizations(name) VALUES('Synthetic Pre-audit Firm') RETURNING id
+      ), c AS (
+        INSERT INTO clients(organization_id,business_name,reference_code,internal_notes,archived_at)
+        SELECT id,'Synthetic Archived Business','DEMO','Synthetic note',now() FROM o RETURNING id,organization_id
+      ), m AS (
+        INSERT INTO memberships(user_id,organization_id,role,client_id,status)
+        SELECT u.id,c.organization_id,'CLIENT',c.id,'REVOKED' FROM u,c RETURNING user_id
+      ) INSERT INTO sessions(user_id,token_hash,expires_at)
+        SELECT user_id,repeat('f',64),now()+interval '1 day' FROM m;
+    `);
+    const tables = [
+      'users',
+      'organizations',
+      'clients',
+      'memberships',
+      'sessions',
+    ];
+    const takeSnapshot = async () => {
+      const rows = [];
+      for (const table of tables) {
+        // Table names are fixed internal constants, never caller input.
+        rows.push(
+          (
+            await client.query(
+              `SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY id`,
+            )
+          ).rows,
+        );
+      }
+      return JSON.stringify(rows);
+    };
+    const preAudit = await takeSnapshot();
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
+    if (
+      preAudit !== (await takeSnapshot()) ||
+      (await client.query('SELECT count(*)::int AS count FROM audit_events'))
+        .rows[0].count !== 0
+    )
+      throw new ToolingError(
+        'Pre-audit upgrade changed data or backfilled events.',
+      );
+    await client.query(
+      'TRUNCATE TABLE audit_events, sessions, memberships, clients, organizations, users',
+    );
+    console.info(
+      'Populated pre-audit client/contact upgrade passed without backfill.',
+    );
 
     if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
     migrated = true;
@@ -470,7 +564,7 @@ export async function withTestDatabase(action, signal) {
             // Cleanup is confined to the same identity-verified, exclusively locked test DB.
             if (migrated)
               await client.query(
-                'TRUNCATE TABLE sessions, memberships, clients, organizations, users',
+                'TRUNCATE TABLE audit_events, sessions, memberships, clients, organizations, users',
               );
           } finally {
             await client.query('SELECT pg_advisory_unlock(687450005)');

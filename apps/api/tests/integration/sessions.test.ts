@@ -239,6 +239,14 @@ it('allows only one concurrent rotation of the same presented valid session', as
       where: { revokedAt: null },
     }),
   ).toBe(1);
+  const actions = (await opened.persistence.client.auditEvent.findMany())
+    .map((event) => event.action)
+    .sort();
+  expect(actions).toEqual([
+    'auth.login_succeeded',
+    'auth.owner_registered',
+    'auth.session_replaced',
+  ]);
 });
 it('rolls back registration/session revocation on session insertion failure and does not mislabel session uniqueness as duplicate email', async () => {
   const saved = await owner();

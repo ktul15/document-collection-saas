@@ -1,3 +1,4 @@
+import type { Logger } from '../../runtime/logger.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import type { RuntimeConfig } from '../../config/environment.js';
@@ -25,6 +26,7 @@ export function authRoutes(
   registerOwner: RegisterOwner,
   sessions: SessionService,
   config: RuntimeConfig,
+  logger: Logger,
 ) {
   const router = Router();
   const security = createAuthSecurity(config, sessions);
@@ -82,10 +84,22 @@ export function authRoutes(
         throw new HttpError('UNSUPPORTED_MEDIA_TYPE');
       const parsed = loginSchema.safeParse(req.body);
       if (!parsed.success) throw new HttpError('VALIDATION_ERROR');
-      const grant = await sessions.login(
-        parsed.data,
-        security.context(req).auth ?? undefined,
-      );
+      const grant = await sessions
+        .login(parsed.data, security.context(req).auth ?? undefined)
+        .catch((error: unknown) => {
+          if (
+            error instanceof HttpError &&
+            error.code === 'INVALID_CREDENTIALS'
+          ) {
+            const requestId = res.getHeader('X-Request-Id');
+            logger('info', 'security.login_failed', {
+              code: 'INVALID_CREDENTIALS',
+              status: 401,
+              ...(typeof requestId === 'string' ? { requestId } : {}),
+            });
+          }
+          throw error;
+        });
       // Resolve current safe identity before sending the new cookie.
       const auth = await sessions.findSession(grant.token);
       if (!auth) throw new HttpError('UNAUTHENTICATED');
