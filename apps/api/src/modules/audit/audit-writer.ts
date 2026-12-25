@@ -13,7 +13,10 @@ export async function writeAuditEvents(
 
 type AccountEvent =
   | {
-      action: 'auth.login_succeeded' | 'auth.logout_succeeded';
+      action:
+        | 'auth.login_succeeded'
+        | 'auth.logout_succeeded'
+        | 'auth.password_reset';
       metadata: Record<string, never>;
     }
   | {

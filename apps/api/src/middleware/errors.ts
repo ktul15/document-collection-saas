@@ -3,6 +3,10 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  PASSWORD_RESET_INVALID: {
+    status: 400,
+    message: 'Password reset cannot be completed.',
+  },
   INVITATION_INVALID: {
     status: 400,
     message: 'Invitation cannot be accepted.',

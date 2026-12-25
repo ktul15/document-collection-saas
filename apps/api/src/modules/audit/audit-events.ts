@@ -12,6 +12,14 @@ const eventSchema = z
     z
       .object({
         ...identity,
+        action: z.literal('auth.password_reset'),
+        entityType: z.literal('USER'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
         action: z.literal('invitation.created'),
         entityType: z.literal('INVITATION'),
         metadata: emptyMetadata,

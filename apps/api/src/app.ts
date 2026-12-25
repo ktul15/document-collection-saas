@@ -1,3 +1,4 @@
+import type { PasswordResetService } from './modules/auth/password-reset-service.js';
 import { invitationRoutes } from './modules/invitations/routes.js';
 import type { InvitationService } from './modules/invitations/invitation-service.js';
 import { clientRoutes } from './modules/clients/routes.js';
@@ -26,6 +27,7 @@ interface AppDependencies {
   organizations: OrganizationService;
   clients: ClientService;
   invitations?: InvitationService;
+  resets?: PasswordResetService;
   database: Database;
   logger: Logger;
   isShuttingDown?: () => boolean;
@@ -38,6 +40,7 @@ export function createApp({
   organizations,
   clients,
   invitations,
+  resets,
   database,
   logger,
   isShuttingDown = () => false,
@@ -64,7 +67,7 @@ export function createApp({
   const security = createAuthSecurity(config, sessions);
   api.use(
     '/auth',
-    authRoutes(registerOwner, sessions, config, logger, security),
+    authRoutes(registerOwner, sessions, config, logger, security, resets),
   );
   if (invitations) api.use(invitationRoutes(invitations, security));
   api.use('/organizations', clientRoutes(clients, security));

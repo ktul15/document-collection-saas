@@ -1,3 +1,8 @@
+import type { PasswordResetService } from './password-reset-service.js';
+import {
+  resetRequestSchema,
+  resetConfirmSchema,
+} from './password-reset-schema.js';
 import type { Logger } from '../../runtime/logger.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -28,6 +33,7 @@ export function authRoutes(
   config: RuntimeConfig,
   logger: Logger,
   security = createAuthSecurity(config, sessions),
+  resets?: PasswordResetService,
 ) {
   const router = Router();
   router.use((_req, res, next) => {
@@ -118,5 +124,34 @@ export function authRoutes(
       res.sendStatus(204);
     },
   );
+  const resetLimit = limiter(10);
+  for (const action of ['request', 'confirm'] as const) {
+    router.post(
+      `/password-reset/${action}`,
+      resetLimit,
+      security.prepare,
+      security.protect,
+      async (req, res) => {
+        if (!resets) throw new HttpError('SERVICE_UNAVAILABLE');
+        if (!req.is('application/json'))
+          throw new HttpError('UNSUPPORTED_MEDIA_TYPE');
+        if (action === 'request') {
+          const parsed = resetRequestSchema.safeParse(req.body);
+          if (!parsed.success) throw new HttpError('VALIDATION_ERROR');
+          await resets.request(parsed.data.email);
+          res.status(202).json({
+            message:
+              'If the account is eligible, a password reset email will be sent.',
+          });
+        } else {
+          const parsed = resetConfirmSchema.safeParse(req.body);
+          if (!parsed.success) throw new HttpError('PASSWORD_RESET_INVALID');
+          await resets.confirm(parsed.data);
+          security.clear(res);
+          res.sendStatus(204);
+        }
+      },
+    );
+  }
   return router;
 }

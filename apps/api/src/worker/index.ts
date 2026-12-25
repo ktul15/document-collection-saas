@@ -1,3 +1,4 @@
+import { resetDeliveryEligible } from '../modules/auth/password-reset-store.js';
 import { invitationDeliveryEligible } from '../modules/invitations/invitation-store.js';
 import {
   createDeliveryRunner,
@@ -13,6 +14,7 @@ import { createShutdown } from '../runtime/shutdown.js';
 
 export async function startWorker(
   handlers: HandlerRegistry = {
+    'account:PASSWORD_RESET': resetDeliveryEligible,
     'tenant:INVITATION': invitationDeliveryEligible,
   },
 ) {

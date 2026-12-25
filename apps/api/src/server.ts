@@ -1,3 +1,4 @@
+import { createPasswordResetService } from './modules/auth/password-reset-service.js';
 import { createInvitationService } from './modules/invitations/invitation-service.js';
 import { createClientService } from './modules/clients/client-service.js';
 import { createOrganizationService } from './modules/orgs/org-service.js';
@@ -56,6 +57,11 @@ export async function startApi() {
         sessions: createSessionService(
           database.client,
           config.sessionTtlSeconds,
+          passwordWork,
+        ),
+        resets: createPasswordResetService(
+          database.client,
+          config,
           passwordWork,
         ),
         organizations: createOrganizationService(database.client),
