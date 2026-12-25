@@ -1,28 +1,44 @@
 # M2 handoff — identity and client access
 
-M1 provides atomic owner registration, four identity/tenancy tables, responsive public pages, explicit migrations, a bounded shared Prisma/pg pool, safe API configuration/errors, idle worker startup, and real database/browser checks. It does not establish a session or expose authorized business workflows. M1 exit evidence is in [the clean-checkout record](../m1/validation-issue-10.md); the specification remains authoritative.
+Updated 2026-12-25. The specification remains authoritative. This handoff summarizes the implemented baseline and next work; use the [M2 plan](implementation-plan.md) for dependencies and issue scope, not its historical “unstarted” status text.
 
-## Recommended sequence
+## Completed baseline
 
-1. **Sessions and current identity:** Implement login/logout, session establishment after registration, current-user/workspace lookup, token hashing/rotation, expiry, revocation, disabled-account checks and production cookie settings. Reuse established password hashing and the session model; never expose hashes/tokens in logs. Add verified Origin plus suitable CSRF-token protection for cookie-authenticated mutations. Keep registration's explicit duplicate-email behavior documented.
-2. **Membership authorization:** Resolve active membership server-side on each scoped call, select the organization from validated context, enforce owner/staff policies and last-owner protection, and deny cross-tenant resources safely. Browser role/org IDs never grant permission. Route/layout previews currently provide no authorization.
-3. **Client persistence and access:** Add clients and their organization-aware keys. Introduce CLIENT role and a required same-organization client relation together; the current enum deliberately allows only OWNER/STAFF. Add reviewed migrations and active/archive policies before client-facing routes.
-4. **Invitations and configured reset:** Persist expiring, hashed, single-use tokens; verify matching email/organization/client, consume atomically, and implement revocation. Existing users authenticate as the invited email. Public client self-registration remains prohibited. Include password reset when delivery is configured and corresponding session invalidation.
-5. **Durable email foundation:** Complete [issue #16](https://github.com/ktul15/document-collection-saas/issues/16) with the invitation/reset features: native SMTP sink, transactional enqueue with unique event keys, leased/token-guarded claims, bounded retries, expired-claim recovery and eligibility rechecks. Send outside the transaction; never log token-bearing bodies. The current worker is idle, not a queue processor. Do not defer required invitation delivery until M5.
-6. **Acceptance and UI:** Replace only supported placeholders with real session/workspace/client flows. Add synthetic multi-tenant seeds and real API/browser tests for session rotation/logout/expiry, membership revocation, role boundaries, matching-client scope, invitation expiry/reuse and durable-delivery failure/recovery.
+GitHub status checked earlier on 2026-12-25 showed #28–#32 and #16 closed. Local history includes the #32 and #16 merges into dev. A refresh during this documentation update failed because GitHub was unreachable; project-card and latest CI status were not rechecked. Validation records below preserve implementation-time evidence and may still describe pre-merge gates.
 
-Steps overlap where needed: client-contact invitations depend on the same-tenant client schema, and invitation/reset acceptance depends on working delivery. Do not expose business routes before server authorization exists.
+| Issue | Implemented behavior | Evidence |
+|---|---|---|
+| #28 | Registration sessions, login/logout, current identity/workspaces, hashed/rotated sessions, expiry and account checks, Origin/CSRF protection. | [Session validation](validation-issue-28.md) |
+| #29 | Client-aware membership schema, CLIENT role and same-organization role/client constraints. | [Schema validation](validation-issue-29.md) |
+| #30 | Sanitized, append-only security audit persistence atomic with critical mutations. | [Audit validation](validation-issue-30.md) |
+| #31 | Per-request workspace authorization, owner settings/member listing, staff/client revocation, archived-client denial and owner protection. | [Authorization validation](validation-issue-31.md) |
+| #32 | Authorized client CRUD/search/pagination, contacts, archive/reactivation, client-scoped detail and transactional audit events. | [Client API validation](validation-issue-32.md) |
+| #16 | Native local SMTP sink, encrypted tenant/account job lanes, transactional enqueue, leased worker, retries/recovery/expiry and safe shutdown. | [Email validation](validation-issue-16.md) |
 
-## Preserve existing boundaries
+M1 setup, explicit migrations, shared Prisma/pg pool and guarded database/browser runners remain the foundation. The worker now processes supported delivery jobs; it is no longer idle. The existing Chromium registration/session regression does not establish full M2 acceptance.
 
-- Feature branches originate from current dev; mandatory review/user selection still precedes staging. Do not promote dev to main or deploy without the relevant authorization.
-- Add migrations rather than editing the applied initial SQL. Keep CLIENT constraints, session behavior and DTOs aligned with server enforcement; the full data model is a staged target.
-- Preserve guarded test targets, restricted roles and exclusive lifecycle. Add genuine tenant/session acceptance; existing M1 constraint and registration checks do not prove tenant isolation.
-- Revisit the per-process registration limiter/concurrency cap and deliberate proxy configuration before multi-instance hosting. No production load, backups, financial-file security or compliance guarantee exists.
-- [M4 private storage — #17](https://github.com/ktul15/document-collection-saas/issues/17) remains required before uploads/downloads. M3 introduces templates/requests; M4 completes the manual lifecycle; M5 introduces recurrence/reminders. No SMTP/storage secrets are needed merely to start M1.
+## Next: #33 invitation lifecycle
 
-No M2 feature is implemented by this handoff. The [detailed M2 plan](implementation-plan.md) and [issue #28 implementation plan](issue-28-implementation-plan.md) now define the next work; begin implementation only from an updated dev feature branch. Owner-only organization audit access is recorded in [ADR 0006](../../decisions/0006-organization-audit-access.md).
+Start [#33](https://github.com/ktul15/document-collection-saas/issues/33) from up-to-date dev; its dependencies #31, #32 and #16 are closed. Read the [invitation scope](issues/07-invitations.md), [API contracts](../../api.md), [email guide](../../development/email.md) and relevant modules before implementation.
 
-## Issue #16 implementation handoff
+- Owner invites STAFF; owner/staff invite CLIENT contacts. No public client signup, owner invitations or silent role/client reassignment.
+- Add expiring, hashed, single-use invitation tokens with same-tenant role/client constraints. Existing users authenticate as the normalized invited email; new users set name/password.
+- Creation/reissue must atomically persist invitation, audit and encrypted delivery job. Reissue revokes the previous pending invitation and uses a fresh token/logical event key.
+- Acceptance separately creates/reactivates compatible membership, consumes the invitation, audits and establishes/rotates the session atomically. Set cookies after commit; acceptance does not enqueue creation mail.
+- Integrate invitation source constraints and delivery eligibility with #16. Unsupported events currently fail closed. Reuse client archive policy and documented locking patterns.
+- Verify expiry/reuse, mismatched email, disabled accounts, archived/foreign clients, conflicting membership, concurrent acceptance, accept/revoke races and transaction rollback. Capture real local SMTP delivery; never log token-bearing content.
 
-The durable email foundation now has native sink lifecycle, encrypted tenant/account queue lanes and a leased worker; see [email guide](../../development/email.md) and the issue validation record for actual evidence. #33 must add invitation source constraints/eligibility registration; #34 must implement reset lifecycle against the minimal PasswordResetToken anchor and register account eligibility. No real invitation/reset routes are delivered by #16, and default handlers fail unsupported events closed.
+## Remaining sequence
+
+After #33: **#34 password reset**, then **#35 authentication/workspace UI**, **#36 client/contact UI**, **#39 owner team/settings UI**, **#40 owner audit API/UI**, **#37 synthetic seeds**, and **#38 M2 isolation/end-to-end exit**. Follow the plan's dependency graph; #34 can proceed independently of #33 once its own prerequisites are satisfied.
+
+#34 must build the real reset lifecycle on the minimal PasswordResetToken anchor, register account delivery eligibility and enforce session invalidation. #16 alone supplies neither invitation nor reset endpoints. Owner-only organization audit access follows [ADR 0006](../../decisions/0006-organization-audit-access.md).
+
+## Boundaries and validation
+
+- Follow `AGENTS.md`: feature branches from updated dev, issue/project tracking, mandatory reviewer and user fix selection before staging/commit, actual PR CI inspection before merge, and completion evidence. Do not promote main or deploy as part of this handoff.
+- Add reviewed migrations; never edit applied SQL/generated client. Development migration application is explicit: a merged migration or successful test replay does not establish local deployment status.
+- Preserve marked test targets, restricted roles and exclusive runners. Read database/testing guides before operations. Use the linked validation records for exact prior results; no runtime tests were rerun for this documentation update.
+- Email remains disabled by default. Configure local delivery through the email guide; no production SMTP guarantees are implied. Sending outside transactions permits a final eligibility race and duplicate mail after SMTP acceptance followed by a crash.
+- Revisit per-process auth limits/proxy configuration before multi-instance hosting. Full M2 acceptance, production load, backups and compliance remain unverified.
+- M3 introduces templates/requests; [M4 storage #17](https://github.com/ktul15/document-collection-saas/issues/17) gates private uploads/downloads and file isolation; M5 adds recurrence/reminders. Keep demo data synthetic.
