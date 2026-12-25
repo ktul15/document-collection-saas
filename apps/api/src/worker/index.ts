@@ -1,3 +1,4 @@
+import { invitationDeliveryEligible } from '../modules/invitations/invitation-store.js';
 import {
   createDeliveryRunner,
   type HandlerRegistry,
@@ -10,7 +11,11 @@ import { createLogger } from '../runtime/logger.js';
 import { isMain, startupFailure } from '../runtime/main.js';
 import { createShutdown } from '../runtime/shutdown.js';
 
-export async function startWorker(handlers: HandlerRegistry = {}) {
+export async function startWorker(
+  handlers: HandlerRegistry = {
+    'tenant:INVITATION': invitationDeliveryEligible,
+  },
+) {
   const logger = createLogger('worker');
   let database: ReturnType<typeof createDatabase> | undefined;
   let shutdown: ReturnType<typeof createShutdown> | undefined;

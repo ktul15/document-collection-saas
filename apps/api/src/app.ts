@@ -1,3 +1,5 @@
+import { invitationRoutes } from './modules/invitations/routes.js';
+import type { InvitationService } from './modules/invitations/invitation-service.js';
 import { clientRoutes } from './modules/clients/routes.js';
 import type { ClientService } from './modules/clients/client-service.js';
 import { createAuthSecurity } from './modules/auth/security.js';
@@ -23,6 +25,7 @@ interface AppDependencies {
   sessions: SessionService;
   organizations: OrganizationService;
   clients: ClientService;
+  invitations?: InvitationService;
   database: Database;
   logger: Logger;
   isShuttingDown?: () => boolean;
@@ -34,6 +37,7 @@ export function createApp({
   sessions,
   organizations,
   clients,
+  invitations,
   database,
   logger,
   isShuttingDown = () => false,
@@ -62,6 +66,7 @@ export function createApp({
     '/auth',
     authRoutes(registerOwner, sessions, config, logger, security),
   );
+  if (invitations) api.use(invitationRoutes(invitations, security));
   api.use('/organizations', clientRoutes(clients, security));
   api.use('/organizations', organizationRoutes(organizations, security));
   api.use('/health', healthRoutes(database, isShuttingDown));

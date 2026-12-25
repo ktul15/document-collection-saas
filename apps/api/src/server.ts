@@ -1,3 +1,4 @@
+import { createInvitationService } from './modules/invitations/invitation-service.js';
 import { createClientService } from './modules/clients/client-service.js';
 import { createOrganizationService } from './modules/orgs/org-service.js';
 import { createServer } from 'node:http';
@@ -59,6 +60,11 @@ export async function startApi() {
         ),
         organizations: createOrganizationService(database.client),
         clients: createClientService(database.client),
+        invitations: createInvitationService(
+          database.client,
+          config,
+          passwordWork,
+        ),
         database,
         logger,
         isShuttingDown: shutdown.isShuttingDown,

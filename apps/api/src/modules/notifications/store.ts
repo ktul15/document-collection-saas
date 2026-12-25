@@ -91,8 +91,8 @@ async function enqueue(
     .digest('hex');
   const rows = await tx.$queryRaw<
     Job[]
-  >(Prisma.sql`INSERT INTO ${table(lane)} (id,${scopeColumn(lane)},${sourceColumn(lane)},event_type,logical_event_key,expires_at,max_attempts,payload,content_hash)
-    VALUES (${id}::uuid,${v.scopeId}::uuid,${v.sourceId}::uuid,${v.eventType},${v.logicalEventKey},${v.expiresAt.toISOString()}::timestamptz,${config.maxAttempts},${payload},${contentHash})
+  >(Prisma.sql`INSERT INTO ${table(lane)} (id,${scopeColumn(lane)},${sourceColumn(lane)},${lane === 'tenant' ? Prisma.raw('invitation_id,') : Prisma.empty}event_type,logical_event_key,expires_at,max_attempts,payload,content_hash)
+    VALUES (${id}::uuid,${v.scopeId}::uuid,${v.sourceId}::uuid,${lane === 'tenant' ? Prisma.sql`${v.eventType === 'INVITATION' ? v.sourceId : null}::uuid,` : Prisma.empty}${v.eventType},${v.logicalEventKey},${v.expiresAt.toISOString()}::timestamptz,${config.maxAttempts},${payload},${contentHash})
     ON CONFLICT DO NOTHING RETURNING ${projection(lane)}`);
   if (rows[0]) return rows[0].id;
   const existing = await tx.$queryRaw<Job[]>(

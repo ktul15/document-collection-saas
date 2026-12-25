@@ -12,6 +12,30 @@ const eventSchema = z
     z
       .object({
         ...identity,
+        action: z.literal('invitation.created'),
+        entityType: z.literal('INVITATION'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
+        action: z.literal('invitation.revoked'),
+        entityType: z.literal('INVITATION'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
+        action: z.literal('invitation.accepted'),
+        entityType: z.literal('INVITATION'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
         action: z.literal('client.created'),
         entityType: z.literal('CLIENT'),
         metadata: emptyMetadata,
@@ -102,7 +126,7 @@ const eventSchema = z
         action: z.literal('auth.session_replaced'),
         entityType: z.literal('USER'),
         metadata: z
-          .object({ reason: z.enum(['LOGIN', 'REGISTRATION']) })
+          .object({ reason: z.enum(['LOGIN', 'REGISTRATION', 'INVITATION']) })
           .strict(),
       })
       .strict(),

@@ -66,6 +66,7 @@ model Organization {
   auditEvents      AuditEvent[]
   clients          Client[]
   memberships      Membership[]
+  invitations      Invitation[]
   notifications    NotificationJob[]
 
   @@map("organizations")
@@ -119,6 +120,7 @@ model Client {
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   memberships    Membership[]
+  invitations    Invitation[]
 
   @@unique([organizationId, id], map: "clients_organization_id_key")
   @@index([organizationId, archivedAt, businessName], map: "clients_organization_archive_name_idx")
@@ -179,6 +181,8 @@ model NotificationJob {
   organizationId  String       @map("organization_id") @db.Uuid
   sourceId        String       @map("source_id") @db.Uuid
   organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  invitationId    String?      @map("invitation_id") @db.Uuid
+  invitation      Invitation?  @relation(fields: [organizationId, invitationId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "notification_jobs_invitation_fkey")
 
   @@unique([organizationId, logicalEventKey])
   @@index([organizationId, state, createdAt, id])
@@ -210,4 +214,24 @@ model AccountNotificationJob {
   @@unique([logicalEventKey])
   @@index([userId])
   @@map("account_notification_jobs")
+}
+
+model Invitation {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  email          String            @map("normalized_email") @db.VarChar(320)
+  role           MembershipRole
+  clientId       String?           @map("client_id") @db.Uuid
+  tokenHash      String            @unique @map("token_hash") @db.Char(64)
+  expiresAt      DateTime          @map("expires_at") @db.Timestamptz(3)
+  consumedAt     DateTime?         @map("consumed_at") @db.Timestamptz(3)
+  revokedAt      DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  client         Client?           @relation(fields: [organizationId, clientId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  notifications  NotificationJob[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt, id])
+  @@map("invitations")
 }

@@ -268,6 +268,7 @@ it('has lookup/expiry indexes and the expected feature tables', async () => {
     'account_notification_jobs',
     'audit_events',
     'clients',
+    'invitations',
     'memberships',
     'notification_jobs',
     'organizations',

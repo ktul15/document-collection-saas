@@ -3,6 +3,14 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  INVITATION_INVALID: {
+    status: 400,
+    message: 'Invitation cannot be accepted.',
+  },
+  INVITATION_CONFLICT: {
+    status: 409,
+    message: 'Invitation conflicts with existing access or issuance.',
+  },
   FORBIDDEN: { status: 403, message: 'This action is not permitted.' },
   LAST_OWNER_REQUIRED: {
     status: 409,

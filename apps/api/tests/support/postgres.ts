@@ -59,6 +59,7 @@ export async function clearTestData(
     persistence.client.notificationJob.deleteMany(),
     persistence.client.accountNotificationJob.deleteMany(),
     persistence.client.passwordResetToken.deleteMany(),
+    persistence.client.invitation.deleteMany(),
     persistence.client.auditEvent.deleteMany(),
     persistence.client.session.deleteMany(),
     persistence.client.membership.deleteMany(),

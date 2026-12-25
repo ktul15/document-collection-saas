@@ -451,7 +451,7 @@ export async function withTestDatabase(action, signal) {
         'Populated M1 upgrade did not preserve identity/session data.',
       );
     await client.query(
-      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Clean replay, no-op deploy and populated M1 upgrade passed.');
     // Separately prove that #29 client/contact data survives the new audit migration.
@@ -543,7 +543,7 @@ export async function withTestDatabase(action, signal) {
         'Pre-audit upgrade changed data or backfilled events.',
       );
     await client.query(
-      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
       'Populated pre-audit client/contact upgrade passed without backfill.',
@@ -615,9 +615,83 @@ export async function withTestDatabase(action, signal) {
         'Queue migration changed existing identity/audit data.',
       );
     await client.query(
-      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Populated pre-queue identity/audit upgrade passed.');
+    // Verify #33 preserves populated queue rows, including encrypted retained data.
+    await client.query(
+      'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
+    );
+    for (const migration of [
+      '202612230001_identity_tenancy',
+      '20261224075712_client_role',
+      '20261224075713_client_membership_constraints',
+      '20261224114207_security_audits',
+      '20261224145152_durable_email',
+    ]) {
+      await client.query(
+        readFileSync(
+          join(root, 'apps/api/prisma/migrations', migration, 'migration.sql'),
+          'utf8',
+        ),
+      );
+      await runProcess(
+        process.execPath,
+        [
+          join(
+            dirname(require.resolve('prisma/package.json')),
+            'build/index.js',
+          ),
+          'migrate',
+          'resolve',
+          '--applied',
+          migration,
+          '--config',
+          config,
+        ],
+        { cwd: root, env, signal: abort.signal },
+      );
+    }
+    await client.query(`
+      INSERT INTO users(id,normalized_email,display_name,password_hash)
+        VALUES('11111111-1111-4111-8111-111111111111','invitation-upgrade@example.test','Synthetic Upgrade','SYNTHETIC_HASH');
+      INSERT INTO organizations(id,name) VALUES('22222222-2222-4222-8222-222222222222','Synthetic Upgrade');
+      INSERT INTO password_reset_tokens(id,user_id,token_hash,expires_at)
+        VALUES('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',repeat('a',64),now()+interval '1 day');
+      INSERT INTO notification_jobs(organization_id,source_id,event_type,logical_event_key,expires_at,content_hash,payload)
+        VALUES('22222222-2222-4222-8222-222222222222','44444444-4444-4444-8444-444444444444','SYNTHETIC','synthetic-upgrade',now()+interval '1 day',repeat('b',64),'SYNTHETIC_ENVELOPE');
+      INSERT INTO account_notification_jobs(user_id,reset_token_id,event_type,logical_event_key,expires_at,content_hash,payload)
+        VALUES('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','PASSWORD_RESET','account-upgrade',now()+interval '1 day',repeat('c',64),'SYNTHETIC_ENVELOPE');
+    `);
+    const snapshotSql = `SELECT to_jsonb(u) AS row FROM users u UNION ALL SELECT to_jsonb(o) FROM organizations o
+      UNION ALL SELECT to_jsonb(r) FROM password_reset_tokens r UNION ALL SELECT to_jsonb(n) - 'invitation_id' FROM notification_jobs n
+      UNION ALL SELECT to_jsonb(a) FROM account_notification_jobs a`;
+    const beforeInvitations = JSON.stringify(
+      (await client.query(snapshotSql)).rows,
+    );
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
+    if (
+      beforeInvitations !==
+      JSON.stringify((await client.query(snapshotSql)).rows)
+    )
+      throw new ToolingError(
+        'Invitation migration changed existing identity or queue data.',
+      );
+    await client.query(
+      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+    );
+    console.info('Populated pre-invitation queue upgrade passed.');
+
     if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
     migrated = true;
     await action(
@@ -633,7 +707,7 @@ export async function withTestDatabase(action, signal) {
             // Cleanup is confined to the same identity-verified, exclusively locked test DB.
             if (migrated)
               await client.query(
-                'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, audit_events, sessions, memberships, clients, organizations, users',
+                'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
               );
           } finally {
             await client.query('SELECT pg_advisory_unlock(687450005)');
