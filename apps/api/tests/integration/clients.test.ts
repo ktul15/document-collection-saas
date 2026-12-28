@@ -306,6 +306,48 @@ it('enforces tenant and client scope on every endpoint and exact safe projection
     expect(result.status).toBe(404);
   expect((await api.get(`${path(f.org.id)}/${randomUUID()}`)).status).toBe(404);
 });
+it('denies cross-client and cross-tenant search/write attempts and handles malformed IDs safely', async () => {
+  const f = await fixture();
+  const before = await f.db.client.findUniqueOrThrow({
+    where: { id: f.client.id },
+  });
+  for (const who of [f.contact, f.another, f.outsider]) {
+    const api = await http(who.grant.token);
+    const expected = who === f.outsider ? 404 : 403;
+    for (const query of [
+      '?search=Synthetic',
+      '?status=all&search=PRIVATE_NOTES',
+    ]) {
+      const result = await api.get(`${path(f.org.id)}${query}`);
+      expect(result.status).toBe(expected);
+      expect(JSON.stringify(result.body)).not.toContain('PRIVATE_NOTES');
+    }
+    expect(
+      (
+        await api.patch(`${path(f.org.id)}/${f.client.id}`, {
+          internalNotes: 'ATTEMPTED_OVERWRITE',
+        })
+      ).status,
+    ).toBe(expected);
+  }
+  const api = await http(f.owner.grant.token);
+  for (const id of ['not-a-uuid', randomUUID()]) {
+    const expected = id === 'not-a-uuid' ? 422 : 404;
+    for (const result of [
+      await api.get(`${path(f.org.id)}/${id}`),
+      await api.patch(`${path(f.org.id)}/${id}`, { businessName: 'Wrong' }),
+      await api.post(`${path(f.org.id)}/${id}/archive`),
+    ]) {
+      expect(result.status).toBe(expected);
+      expect(JSON.stringify(result.body)).not.toMatch(
+        /Prisma|SELECT|passwordHash|PRIVATE_NOTES/,
+      );
+    }
+  }
+  expect(
+    await f.db.client.findUniqueOrThrow({ where: { id: f.client.id } }),
+  ).toEqual(before);
+});
 it('searches literal substrings and pages deterministically with matching tenant-scoped counts and archive filters', async () => {
   const f = await fixture();
   await f.db.client.createMany({

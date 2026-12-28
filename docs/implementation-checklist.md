@@ -38,9 +38,9 @@ Issue #5 model/workflow/evidence are in [data-model.md](data-model.md), [Prisma 
 
 ## Deferred milestones
 
-Milestone-level checks below remain incomplete. Issues #28–#30 implement sessions/CSRF, workspace discovery, client membership constraints and transactional audits. Issue #31 adds workspace role policies and revocation; #32 adds local client management pending review/delivery. These are not complete milestone acceptance claims. Linked service follow-up issues preserve the setup requirements deferred from M1.
+Milestone-level delivery gates remain incomplete. M2 feature issues #16, #28–#37, #39 and #40 are closed as checked on 2026-12-28. Issue #38 records combined acceptance; review/user selection and actual PR CI/delivery are recorded in the current evidence. Historical issue-level checklists below preserve implementation-time gates; they do not override current GitHub status.
 
-- [ ] **M2 — Identity and client access:** Issues #28–#30 implement session lifecycle, authenticated registration, current-user workspaces, client constraints and transactional security audits; #31 adds workspace/member role policies and revocation; #32 adds client management pending review/delivery. Remaining work includes full auth/workspace UI, invitations, client management UI, configured password reset, audit-history API/UI, synthetic seeds and cross-feature tenant/client isolation acceptance. Include a minimal durable notification queue/SMTP worker for asynchronous invitation/reset emails, with unique event keys, leases/claim tokens, bounded retries, expired-claim recovery, eligibility rechecks, safe token handling, and local SMTP sink integration tests. Complete applicable FR-01/FR-02 onboarding behavior here.
+- [ ] **M2 — Identity and client access:** Delivered auth/workspace/client/team/settings/audit UI, invitations, account-global reset, durable native SMTP delivery and guarded demo seeds. Combined isolation and SMTP-to-browser acceptance is recorded in [issue #38 evidence](planning/m2/validation-issue-38.md). Senior review and user selection of all fixes are complete; actual PR CI/delivery remain pending. Do not mark M2 Done yet.
 - [ ] **M3 — Requests:** Template editor, immutable request item snapshots, manual requests and idempotency, state transitions, activity/audit views, lists/details, and basic dashboard; add asynchronous new-request notifications to the M2 delivery foundation. Introduce required schema with each feature.
 - [ ] **M4 — Manual lifecycle:** Private development storage setup/verification, client portal, bounded validated private uploads/downloads, immutable versions, rejection/replacement, approval/completion, cancellation, storage/DB failure reconciliation, negative authorization and concurrent transition tests; extend asynchronous delivery with rejection notifications. Demonstrate the complete manual lifecycle before proceeding.
 - [ ] **M5 — Automation:** Monthly rules with durable cursors and duplicate prevention, extend the M2 durable delivery foundation for reminders, reminder eligibility, bounded retries and recovery, expiry/orphan maintenance execution, and operational visibility. Preserve at-least-once email limitations.
@@ -48,10 +48,10 @@ Milestone-level checks below remain incomplete. Issues #28–#30 implement sessi
 
 ## Deferred service follow-ups
 
-- [ ] [#16 — M2 local SMTP sink and durable delivery](https://github.com/ktul15/document-collection-saas/issues/16): required before invitation/configured reset acceptance; preserve synthetic send/capture and worker failure/recovery checks.
+- [x] [#16 — M2 local SMTP sink and durable delivery](https://github.com/ktul15/document-collection-saas/issues/16): required before invitation/configured reset acceptance; preserve synthetic send/capture and worker failure/recovery checks.
 - [ ] [#17 — M4 private development storage](https://github.com/ktul15/document-collection-saas/issues/17): required before upload/download acceptance; preserve authenticated/anonymous access, idempotent initialization, restart persistence, and guarded reset checks.
 
-Docker/Compose remains deferred per [ADR 0005](decisions/0005-defer-docker.md); this is a setup sequencing change, not removal of security or persistence requirements. Native PostgreSQL is implemented; SMTP and private-storage services remain deferred.
+Docker/Compose remains deferred per [ADR 0005](decisions/0005-defer-docker.md); this is a setup sequencing change, not removal of security or persistence requirements. Native PostgreSQL and local SMTP are implemented; private storage remains deferred to #17/M4.
 
 ## Validation record for issue #1
 

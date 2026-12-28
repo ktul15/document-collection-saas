@@ -174,3 +174,7 @@ M1 means the build starts and meaningful tests run; issue #28 adds session authe
 - [Database setup](docs/development/local-postgresql.md), [Prisma workflow](docs/development/prisma.md), [testing](docs/testing/README.md)
 - [M1 checklist](docs/implementation-checklist.md), [plan](docs/planning/m1/implementation-plan.md), [clean-checkout evidence](docs/planning/m1/validation-issue-10.md)
 - [GitHub issues](https://github.com/ktul15/document-collection-saas/issues), [M1 milestone](https://github.com/ktul15/document-collection-saas/milestone/1), [Kanban board](https://github.com/users/ktul15/projects/17/views/1) (project access required)
+
+## M2 exit verification
+
+With the prerequisites above installed, run `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run build`, `npm run test:integration`, then `npm run test:e2e`. Integration and browser runs must remain sequential because they share the exclusive marked test database. Both now require the pinned native Mailpit binary (`npm run email:install`); Chromium also requires `npm run test:browser:install`. The M2 browser exit follows real invitation and recovery mail captured locally, without publishing mail artifacts. Current results and limitations are in [issue #38 evidence](docs/planning/m2/validation-issue-38.md); the [M3 handoff](docs/planning/m2/handoff.md) defines the next boundary. No new migration, dependency, environment variable or external service is introduced by #38.
