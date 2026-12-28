@@ -44,6 +44,7 @@ export async function request(
   path: string,
   body?: object,
   signal?: AbortSignal,
+  method: 'POST' | 'PATCH' | 'DELETE' = 'POST',
 ): Promise<unknown> {
   let response: Response;
   try {
@@ -63,7 +64,7 @@ export async function request(
         : AbortSignal.timeout(15000),
       ...(body !== undefined
         ? {
-            method: 'POST',
+            method,
             headers: {
               'Content-Type': 'application/json',
               'X-CSRF-Token': csrfToken!,

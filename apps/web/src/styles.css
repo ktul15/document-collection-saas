@@ -381,3 +381,31 @@ footer {
 .panel {
   overflow-wrap: anywhere;
 }
+
+.client-management {
+  margin-top: 2rem;
+}
+.client-management form,
+.client-management li {
+  margin: 1rem 0;
+}
+.client-management nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: none;
+}
+.client-management input,
+.client-management textarea,
+.client-management select {
+  max-width: 100%;
+}
+.client-management textarea {
+  width: 100%;
+  min-height: 8rem;
+  border: 1px solid #94a39d;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  font: inherit;
+}

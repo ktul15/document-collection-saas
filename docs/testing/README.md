@@ -93,3 +93,10 @@ Four Chromium cases at 375 × 812 cover owner registration/login/logout/reload, 
 
 
 Issue #35 review regressions additionally defer identity/logout/acceptance responses to verify both logout orderings, automatic-refresh suppression and explicit recovery, invitation 401/403 error retention, unsent field preservation, shared pending mode protection, failed background workspace refetch with retry, and operation-specific 503 messages. The existing invitation/reset browser cases open a second bearer fragment on the already-open route and assert history scrubbing, cleared old form fields and consumption of the new link.
+
+
+## Client/contact UI — issue #36
+
+Frontend tests cover bounded directory filters/reset, safe errors and identity refresh, client-role exclusion, metadata normalization, pending submission fencing, PATCH/DELETE CSRF, and confirmed archive/reactivate/revoke. The guarded Chromium workflow at 375 × 812 creates/edits a real persisted client, queues a client invitation, archives/reactivates, revokes a synthetic contact with confirmation, checks revoked access remains revoked, exercises filter reset/reflow, denies foreign-tenant staff reads, and hides the directory after actor revocation. Existing API suites retain authorization and synchronized concurrency coverage. Invitation success establishes durable issuance, not actual SMTP delivery; the browser runner starts no worker.
+
+Issue #36 review regressions exercise focus/visibility/poll draft preservation with private UI hidden, draft removal on lost/changed/failed authority, pending navigation and mutation feedback across refresh, stale completion fencing after workspace changes, and accessible invitation/notes validation. The real-backend mobile case also rechecks identity with unsent metadata/invitation fields.

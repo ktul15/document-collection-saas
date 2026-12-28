@@ -7,6 +7,8 @@ import {
   request,
   workspaceSchema,
 } from '../../api/session';
+import { emptyClientDraft } from '../clients/client-draft';
+import { ClientsPanel } from '../clients/ClientsPanel';
 import { Button } from '../../components/Button';
 import { useSession } from './useSession';
 
@@ -19,6 +21,11 @@ export function WorkspacePage() {
     isSigningOut: signingOut,
   } = useSession();
   const [selected, setSelected] = useState('');
+  const [clientState, setClientState] = useState(() => ({
+    scope: '',
+    generation: 0,
+    draft: emptyClientDraft(),
+  }));
   const [failure, setFailure] = useState('');
   const notice = useRef<HTMLDivElement>(null);
   const target = identity?.workspaces.some(
@@ -40,6 +47,17 @@ export function WorkspacePage() {
         if (checked.organization.id !== target) throw new ApiError();
         return checked;
       } catch (error) {
+        if (!signal.aborted) {
+          setClientState((current) =>
+            current.scope.startsWith(`${identity?.user.id}:${target}:`)
+              ? {
+                  ...current,
+                  generation: current.generation + 1,
+                  draft: emptyClientDraft(),
+                }
+              : current,
+          );
+        }
         if (
           error instanceof ApiError &&
           error.status === 404 &&
@@ -50,6 +68,27 @@ export function WorkspacePage() {
       }
     },
   });
+  const member = identity?.workspaces.find(
+    (entry) => entry.organization.id === target,
+  )?.membership;
+  // Keep unsent work during validation, but discard it on account/workspace/role
+  // changes, sign-out, or a failed authority check. Never retain query responses.
+  const clientScope =
+    status === 'loading'
+      ? clientState.scope
+      : status === 'ready' &&
+          member &&
+          member.role !== 'CLIENT' &&
+          !access.isError
+        ? `${identity.user.id}:${target}:${member.id}:${member.role}`
+        : '';
+  if (clientState.scope !== clientScope) {
+    setClientState({
+      scope: clientScope,
+      generation: clientState.generation + 1,
+      draft: emptyClientDraft(),
+    });
+  }
   const workspace = access.data;
   const pending = access.isFetching;
   useEffect(() => {
@@ -171,15 +210,32 @@ export function WorkspacePage() {
               ) : access.isSuccess &&
                 workspace &&
                 workspace.organization.id === target ? (
-                <div className="notice">
-                  <h2>{workspace.organization.name}</h2>
-                  <p>Role: {workspace.membership.role}</p>
-                  <p>Timezone: {workspace.organization.timezone}</p>
-                  <p>
-                    {workspace.membership.role === 'CLIENT'
-                      ? 'Your account is connected to this firm. Requests and uploads will be available in a later milestone.'
-                      : 'Your workspace access is active. Client management, team settings and document workflows will be available in later issues.'}
-                  </p>
+                <div>
+                  <div className="notice">
+                    <h2>{workspace.organization.name}</h2>
+                    <p>Role: {workspace.membership.role}</p>
+                    <p>Timezone: {workspace.organization.timezone}</p>
+                    <p>
+                      {workspace.membership.role === 'CLIENT'
+                        ? 'Your account is connected to this firm. Requests and uploads will be available in a later milestone.'
+                        : 'Your workspace access is active. Team settings and document workflows will be available in later issues.'}
+                    </p>
+                  </div>
+                  {workspace.membership.role !== 'CLIENT' && (
+                    <ClientsPanel
+                      key={`${clientScope}:${clientState.generation}`}
+                      organizationId={target}
+                      draft={clientState.draft}
+                      updateDraft={(update) =>
+                        setClientState((current) =>
+                          current.scope === clientScope &&
+                          current.generation === clientState.generation
+                            ? { ...current, draft: update(current.draft) }
+                            : current,
+                        )
+                      }
+                    />
+                  )}
                 </div>
               ) : (
                 <Button

@@ -41,6 +41,10 @@ function setup(
     path = path.split('#')[0]!;
   }
   const fetcher = vi.fn((url: string, init?: RequestInit) => {
+    if (url.includes('/clients?'))
+      return Promise.resolve(
+        json({ items: [], total: 0, limit: 20, offset: 0 }),
+      );
     if (url.endsWith('/csrf'))
       return Promise.resolve(json({ csrfToken: 'synthetic-proof' }));
     return handler(url, init);
