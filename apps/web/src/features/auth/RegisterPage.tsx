@@ -11,8 +11,10 @@ import {
 } from '../../api/registration';
 import { FormField } from '../../components/FormField';
 import { Button } from '../../components/Button';
+import { useSession } from './useSession';
 
 export function RegisterPage() {
+  const session = useSession();
   const {
     register,
     handleSubmit,
@@ -52,8 +54,9 @@ export function RegisterPage() {
     setFeedback(null);
     submission.current = input;
     try {
-      const confirmed = await mutation.mutateAsync();
-      setSessionConfirmed(confirmed);
+      const createdUserId = await mutation.mutateAsync();
+      const identity = await session.refresh();
+      setSessionConfirmed(identity?.user.id === createdUserId);
       reset();
       setSuccess(true);
     } catch (error) {
@@ -65,7 +68,7 @@ export function RegisterPage() {
         : 'We could not create your account. Please try again later.';
       if (!preparing && failure.status === 409) {
         message =
-          'That email is already registered. Use a different email. The sign-in form arrives later in M2.';
+          'That email is already registered. Sign in or use a different email.';
         setError('email', { message: 'This email is already registered.' });
       }
       if (!preparing && failure.status === 422) {
@@ -110,12 +113,15 @@ export function RegisterPage() {
               {sessionConfirmed
                 ? 'Your session is active.'
                 : 'Your account was created, but we could not verify an active session.'}{' '}
-              Document requests, invitations, and uploads are not available yet.
+              Document requests and uploads are not available yet.
             </p>
           </div>
         </div>
-        <Link className="button mt-6" to="/">
-          Back to home
+        <Link
+          className="button mt-6"
+          to={sessionConfirmed ? '/workspace' : '/login'}
+        >
+          {sessionConfirmed ? 'Open workspace' : 'Sign in'}
         </Link>
       </section>
     );
@@ -142,10 +148,10 @@ export function RegisterPage() {
           <li>
             <span>02</span>
             <div>
-              <strong>More to come in M2</strong>
+              <strong>Open your workspace</strong>
               <p>
-                Workspace screens, team invitations, and client access follow
-                next.
+                Access your workspace after registration. Clients join by
+                invitation.
               </p>
             </div>
           </li>
@@ -222,8 +228,7 @@ export function RegisterPage() {
           </p>
         </form>
         <p className="hint mt-6">
-          Already registered?{' '}
-          <Link to="/login">About sign-in availability</Link>
+          Already registered? <Link to="/login">Sign in</Link>
         </p>
       </div>
     </section>

@@ -91,33 +91,24 @@ test('owner registration persists through the real UI/API on a mobile viewport',
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
-    const lifecycle = await page.evaluate(
-      async (credentials) => {
-        async function mutate(path: string, body?: object) {
-          const bootstrap = await fetch('/api/v1/auth/csrf', {
-            credentials: 'include',
-          });
-          const { csrfToken } = (await bootstrap.json()) as {
-            csrfToken: string;
-          };
-          return fetch(`/api/v1/auth/${path}`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': csrfToken,
-            },
-            ...(body ? { body: JSON.stringify(body) } : {}),
-          });
-        }
-        const login = await mutate('login', credentials);
-        const logout = await mutate('logout');
-        const me = await fetch('/api/v1/auth/me', { credentials: 'include' });
-        return { login: login.status, logout: logout.status, me: me.status };
-      },
-      { email: fixture.email, password: fixture.password },
+    await page.goto('/login');
+    await page.getByLabel('Email', { exact: true }).fill(fixture.email);
+    await page.getByLabel('Password', { exact: true }).fill(fixture.password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: fixture.organizationName }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: fixture.organizationName }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(
+      page.getByText('Sign in to access your workspaces.'),
+    ).toBeVisible();
+    await expect(page.getByText(fixture.email, { exact: false })).toHaveCount(
+      0,
     );
-    expect(lifecycle).toEqual({ login: 200, logout: 204, me: 401 });
     const events = await persistence.client.auditEvent.findMany({
       orderBy: { action: 'asc' },
     });

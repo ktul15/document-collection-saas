@@ -2,7 +2,7 @@
 
 A document collection and review application for bookkeeping firms and their clients. The runnable foundation includes responsive public pages, owner registration with persistent sessions, login/logout/current-user APIs, PostgreSQL persistence, an independent email worker, and real database/browser tests. M1 handoff verification is recorded in [issue #10 evidence](docs/planning/m1/validation-issue-10.md).
 
-Owner registration creates a user, organization, owner membership and hashed session atomically with Argon2id password hashing. It signs you in after commit. Issue #28 adds login/logout and current-user/workspace APIs with secure cookies, Origin/CSRF protection and immediate session/account-state checks. Issue #31 adds authorized workspace details/settings and owner member listing, plus owner/staff contact-access revocation. Issue #32 adds owner/staff client CRUD, search, contact listing and audited archive/reactivation APIs, with a minimal own-client detail response for active contacts. Issue #33 adds scoped staff/client invitations, explicit reissue/revoke, atomic single-use acceptance and asynchronous invitation delivery. Issue #34 adds configured account-wide password reset with single-use tokens, session revocation and durable delivery. Full login/workspace/reset UI, document workflows and business job scheduling remain future work. Issue #16 adds native local SMTP capture and the durable email queue; delivery is opt-in, invitation and password reset routes are implemented. Staff/client pages are labeled layout previews with no authenticated data. This is not a production-ready financial document service.
+Owner registration creates a user, organization, owner membership and hashed session atomically with Argon2id password hashing. It signs you in after commit. Issue #28 adds login/logout and current-user/workspace APIs with secure cookies, Origin/CSRF protection and immediate session/account-state checks. Issue #31 adds authorized workspace details/settings and owner member listing, plus owner/staff contact-access revocation. Issue #32 adds owner/staff client CRUD, search, contact listing and audited archive/reactivation APIs, with a minimal own-client detail response for active contacts. Issue #33 adds scoped staff/client invitations, explicit reissue/revoke, atomic single-use acceptance and asynchronous invitation delivery. Issue #34 adds configured account-wide password reset with single-use tokens, session revocation and durable delivery. Issue #35 connects session-aware registration, login/logout, workspace selection, invitation acceptance and configured password reset screens. Document workflows and business job scheduling remain future work. Issue #16 adds native local SMTP capture and the durable email queue; delivery is opt-in, invitation and password reset routes are implemented. Staff/client entry routes open the authenticated account/workspace landing; client contacts see only safe account and workspace context. This is not a production-ready financial document service.
 
 ## Prerequisites
 
@@ -54,7 +54,7 @@ Setup initializes only the checkout-marked cluster and generates ignored private
 
 The root development command starts both applications. Frontend edits reload; API edits require restarting. If either process exits, its companion stops.
 
-- Web: <http://127.0.0.1:5173> — landing page; `/register` submits to the real backend.
+- Web: <http://127.0.0.1:5173> — landing page; `/register` and `/login` use the real backend. `/workspace` restores the session on reload and rechecks workspace access server-side.
 - API: <http://127.0.0.1:3001/api/v1/health/live> — liveness; `/api/v1/health/ready` checks database connectivity.
 - Registration: `POST /api/v1/auth/register` — safe `201` creation data, `422` validation, `409` duplicate email, and documented rate limits/errors. See [API contract](docs/api.md).
 
@@ -95,6 +95,14 @@ npm run test:e2e
 Install pinned Chromium once, and again after Playwright upgrades. CI adds Linux browser dependencies with `npm run test:browser:install -- --with-deps`. No database secrets go to the browser bundle or browser storage. See the [test guide](docs/testing/README.md) for cleanup, artifact handling, platform limits, and failures.
 
 <a id="frontend-routes-and-api-integration"></a>
+
+## Authentication and workspace screens
+
+Use `/login`, `/register`, and `/workspace` (`/staff` and `/client` also open the account/workspace landing). Workspace selection is memory-only and revalidated with the scoped organization API. Identity refreshes on focus/visibility, auth denials, auth mutations, and every 30 seconds while the workspace is visible; session expiry also triggers a refresh. Private identity and query data are hidden/cleared while refreshing or signing out. Automatic identity restoration stays paused after sign-out until explicit session recheck or login. Invitation forms retain entered fields/errors during identity checks and disable submission until identity is confirmed. The server remains authoritative for every request. No client directory, settings editor, requests or uploads are included in this issue.
+
+Clients join through `/invitations/accept#token=...`; existing accounts sign in within that screen, then explicitly accept. New invitees provide name/password. `/password-reset` requests recovery and `/password-reset/confirm#token=...` sets a new password; successful reset signs out every session and requires login. Recovery requires the existing opt-in [email configuration](docs/development/email.md); unavailable delivery produces a visible error.
+
+Email bearer fragments are removed with history replacement before router startup and on subsequent same-document/router navigation. Tokens/passwords stay out of browser storage and query/mutation caches; a no-referrer policy applies. Reloading a scrubbed link requires reopening the original email link. Use synthetic accounts only and keep captured mail private.
 
 ## Production builds and preview
 

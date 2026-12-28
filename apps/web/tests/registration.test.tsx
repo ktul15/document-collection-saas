@@ -20,7 +20,17 @@ function authFetch(
       );
     if (args[0] === '/api/v1/auth/me')
       return Promise.resolve(
-        new Response(JSON.stringify({ user: { id: uuid } })),
+        new Response(
+          JSON.stringify({
+            user: {
+              id: uuid,
+              email: 'owner@example.test',
+              displayName: 'Demo Owner',
+            },
+            session: { expiresAt: '2099-01-01T00:00:00.000Z' },
+            workspaces: [],
+          }),
+        ),
       );
     return fetcher(...args);
   };
@@ -160,9 +170,9 @@ it('explains an ambiguous network failure without automatically retrying', async
   expect(screen.queryByText('PRIVATE_NETWORK_ERROR')).not.toBeInTheDocument();
 });
 it.each([
-  ['/staff', 'Staff portal preview'],
-  ['/client', 'Client portal preview'],
-  ['/login', 'Sign-in form coming soon.'],
+  ['/staff', 'Your account and workspaces'],
+  ['/client', 'Your account and workspaces'],
+  ['/login', 'Sign in'],
   ['/missing', 'That page isn’t here.'],
 ])('renders truthful route %s', async (path, heading) => {
   const fetcher = vi.fn();
@@ -251,7 +261,11 @@ it.each([
         { status, headers: { 'Retry-After': '900' } },
       ),
     );
-    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('fetch', (...args: Parameters<typeof fetch>) =>
+      args[0] === '/api/v1/auth/me'
+        ? Promise.resolve(new Response('{}', { status: 401 }))
+        : (fetcher(...args) as Promise<Response>),
+    );
     const { user } = setup();
     await fill(user);
     await user.click(
@@ -289,7 +303,11 @@ it.each(['network', 'malformed', 'empty-proof'])(
                   : JSON.stringify({ csrfToken: '' }),
               ),
             );
-    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('fetch', (...args: Parameters<typeof fetch>) =>
+      args[0] === '/api/v1/auth/me'
+        ? Promise.resolve(new Response('{}', { status: 401 }))
+        : (fetcher(...args) as Promise<Response>),
+    );
     const { user } = setup();
     await fill(user);
     await user.click(

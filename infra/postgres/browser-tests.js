@@ -39,13 +39,25 @@ try {
       env: cleanEnvironment({ DCS_TEST_RUNNER: '1', NODE_ENV: 'production' }),
       signal,
     });
+    // API/test-process only: no email key enters Vite or browser storage.
+    // No worker is started; browser checks inspect durable jobs locally.
+    const browserEmail = {
+      EMAIL_ENABLED: 'true',
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '11025',
+      EMAIL_FROM: 'browser@example.test',
+      EMAIL_PAYLOAD_KEY_ID: 'browser',
+      EMAIL_PAYLOAD_KEYS: JSON.stringify({
+        browser: randomBytes(32).toString('hex'),
+      }),
+    };
     const api = startProcess(process.execPath, ['dist/server.js'], {
       cwd: join(root, 'apps/api'),
       env: {
         ...env,
         CSRF_SECRET: randomBytes(32).toString('hex'),
         API_HOST: '127.0.0.1',
-        EMAIL_ENABLED: 'false',
+        ...browserEmail,
         API_PORT: '4318',
         APP_ORIGIN: 'http://127.0.0.1:4178',
       },
@@ -89,7 +101,11 @@ try {
       await runProcess(
         process.execPath,
         [cli, 'test', '--config', 'playwright.config.ts'],
-        { cwd: join(root, 'apps/api'), env, signal },
+        {
+          cwd: join(root, 'apps/api'),
+          env: { ...env, ...browserEmail },
+          signal,
+        },
       );
       if (api.exited || web.exited)
         throw new Error('Browser test server exited unexpectedly.');

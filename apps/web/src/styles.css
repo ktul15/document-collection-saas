@@ -24,7 +24,8 @@ a:hover {
   text-decoration: underline;
 }
 button,
-input {
+input,
+select {
   font: inherit;
 }
 :focus-visible {
@@ -249,7 +250,8 @@ nav {
   font-weight: 650;
   margin-bottom: 0.4rem;
 }
-.field input {
+.field input,
+.field select {
   width: 100%;
   border: 1px solid #9caca4;
   border-radius: 5px;
@@ -374,4 +376,8 @@ footer {
   .preview-layout aside {
     padding: 0;
   }
+}
+
+.panel {
+  overflow-wrap: anywhere;
 }

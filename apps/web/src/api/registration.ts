@@ -73,9 +73,7 @@ function responseError(
     phase,
   );
 }
-export async function registerOwner(
-  input: RegistrationInput,
-): Promise<boolean> {
+export async function registerOwner(input: RegistrationInput): Promise<string> {
   let bootstrap: Response;
   try {
     bootstrap = await fetch('/api/v1/auth/csrf', {
@@ -116,22 +114,7 @@ export async function registerOwner(
   const body: unknown = await response.json().catch(() => undefined);
   const created = successSchema.safeParse(body);
   if (response.status === 201 && created.success) {
-    try {
-      const me = await fetch('/api/v1/auth/me', {
-        credentials: 'include',
-        signal: AbortSignal.timeout(15000),
-      });
-      const identity = z
-        .object({ user: z.object({ id: z.string().uuid() }) })
-        .safeParse(await me.json());
-      return (
-        me.ok &&
-        identity.success &&
-        identity.data.user.id === created.data.user.id
-      );
-    } catch {
-      return false;
-    }
+    return created.data.user.id;
   }
   throw responseError(response, body, 'submission');
 }

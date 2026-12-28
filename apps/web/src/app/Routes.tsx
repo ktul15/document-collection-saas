@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import {
   Link,
   NavLink,
@@ -6,12 +6,17 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
 } from 'react-router-dom';
+import { SessionProvider } from '../features/auth/SessionProvider';
+import { AuthPage } from '../features/auth/AuthPage';
+import { WorkspacePage } from '../features/auth/WorkspacePage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { isTokenPath, syncLinkRoute } from '../features/auth/link-token';
 function Layout() {
   const { pathname } = useLocation();
   useEffect(() => {
-    document.title = `${pathname === '/register' ? 'Create account' : pathname === '/login' ? 'Sign-in availability' : 'Document Collection'} · Document Collection`;
+    document.title = `${pathname === '/register' ? 'Create account' : pathname === '/login' ? 'Sign in' : 'Document Collection'} · Document Collection`;
     document.getElementById('main-content')?.focus({ preventScroll: true });
   }, [pathname]);
   return (
@@ -30,7 +35,8 @@ function Layout() {
           </span>
         </Link>
         <nav aria-label="Main navigation">
-          <NavLink to="/login">Sign-in availability</NavLink>
+          <NavLink to="/login">Sign in</NavLink>
+          <NavLink to="/workspace">Workspaces</NavLink>
           <NavLink className="button button-small" to="/register">
             Create account
           </NavLink>
@@ -83,11 +89,11 @@ function Home() {
             </p>
           </article>
           <article>
-            <span className="badge badge-muted">Coming in M2</span>
+            <span className="badge badge-muted">Available now</span>
             <h3>Sign-in and collaboration</h3>
             <p>
-              Registration signs you in. The sign-in form, workspace screens,
-              invitations, and client access follow next.
+              Sign in, switch accessible workspaces, accept invitations, and
+              recover your account when email delivery is configured.
             </p>
           </article>
           <article>
@@ -102,75 +108,51 @@ function Home() {
     </>
   );
 }
-function Login() {
-  return (
-    <section className="narrow panel">
-      <p className="eyebrow">Coming in M2</p>
-      <h1>Sign-in form coming soon.</h1>
-      <p>
-        Registration creates your owner account and signs you in. The sign-in
-        form and workspace screens are coming later in M2.
-      </p>
-      <Link className="button mt-6" to="/register">
-        Create an owner account
-      </Link>
-      <Link className="text-link block mt-6" to="/">
-        Back to home
-      </Link>
-    </section>
-  );
-}
-function Preview({ kind }: { kind: 'Staff' | 'Client' }) {
-  return (
-    <section className="preview-layout">
-      <aside aria-label={`${kind} layout preview`}>
-        <p className="eyebrow">Layout preview</p>
-        <h2>{kind} workspace</h2>
-        <p>No active workspace</p>
-      </aside>
-      <div className="panel">
-        <span className="badge badge-muted">Not available</span>
-        <h1>{kind} portal preview</h1>
-        <p>
-          This is a layout placeholder. It does not authenticate you or grant
-          access to any organization.
-        </p>
-        <p>
-          {kind === 'Client'
-            ? 'Clients will join by invitation; public client registration is not offered.'
-            : 'Team access will require sign-in and an active membership.'}
-        </p>
-        <p>No requests, client records, or documents are loaded.</p>
-        <Link className="text-link" to="/">
-          Back to home
-        </Link>
-      </div>
-    </section>
-  );
-}
 export function AppRoutes() {
+  const { pathname, hash, search } = useLocation();
+  const navigate = useNavigate();
+  useLayoutEffect(() => {
+    syncLinkRoute(pathname, hash, search);
+    if (isTokenPath(pathname) && (hash || search))
+      void navigate(pathname, { replace: true });
+  }, [pathname, hash, search, navigate]);
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<Home />} />
-        <Route path="register" element={<RegisterPage />} />
-        <Route path="login" element={<Login />} />
-        <Route path="staff" element={<Preview kind="Staff" />} />
-        <Route path="client" element={<Preview kind="Client" />} />
-        <Route
-          path="*"
-          element={
-            <section className="narrow panel">
-              <p className="eyebrow">404</p>
-              <h1>That page isn’t here.</h1>
-              <p>Check the address or return to the home page.</p>
-              <Link className="button mt-6" to="/">
-                Back to home
-              </Link>
-            </section>
-          }
-        />
-      </Route>
-    </Routes>
+    <SessionProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route path="register" element={<RegisterPage />} />
+          <Route path="login" element={<AuthPage key="login" mode="login" />} />
+          <Route path="workspace" element={<WorkspacePage />} />
+          <Route
+            path="password-reset"
+            element={<AuthPage key="request" mode="request" />}
+          />
+          <Route
+            path="password-reset/confirm"
+            element={<AuthPage key="confirm" mode="confirm" />}
+          />
+          <Route
+            path="invitations/accept"
+            element={<AuthPage key="invitation" mode="invitation" />}
+          />
+          <Route path="staff" element={<WorkspacePage />} />
+          <Route path="client" element={<WorkspacePage />} />
+          <Route
+            path="*"
+            element={
+              <section className="narrow panel">
+                <p className="eyebrow">404</p>
+                <h1>That page isn’t here.</h1>
+                <p>Check the address or return to the home page.</p>
+                <Link className="button mt-6" to="/">
+                  Back to home
+                </Link>
+              </section>
+            }
+          />
+        </Route>
+      </Routes>
+    </SessionProvider>
   );
 }

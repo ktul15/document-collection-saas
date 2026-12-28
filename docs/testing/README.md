@@ -21,7 +21,7 @@ Browser installation downloads the Chromium version required by pinned Playwrigh
 | `npm run test:unit` | Node infrastructure guards plus both workspace Vitest suites | No DB or browser; HTTP/port tests need local socket access. |
 | `npm run test:integration` | Fresh migrated real PostgreSQL constraint, registration and runner-safety checks | Marked local test DB, installed native Mailpit; no browser. |
 | `npm test` | Deterministic suites, then PostgreSQL integration; stops on failure | Marked local test DB. |
-| `npm run test:e2e` | Fresh migrations, production build, dedicated servers and one Chromium registration smoke | Marked local test DB and installed Chromium. |
+| `npm run test:e2e` | Fresh migrations, production build, dedicated servers and Chromium authentication/workspace flows | Marked local test DB and installed Chromium. |
 
 Missing prerequisites, occupied test ports, migration failure, failed assertions or interruption produce nonzero exits. No persistence checks are replaced with mocks or skipped. Use root wrappers; raw Vitest/Playwright commands are not substitutes for guarded database setup. Unit mocks isolate service failures only; database assertions and the browser smoke use actual PostgreSQL.
 
@@ -39,7 +39,7 @@ No traces, screenshots, videos, or HTML reports are enabled. Playwright can stil
 
 The smoke uses a measured 375 × 812 viewport, checks validation/focus and Tab/Enter navigation, registers synthetic details through the real frontend/API, verifies linked persisted records and password hash, confirms a real HttpOnly session cookie and `/auth/me` after reload, rejects a normalized duplicate without orphan records, and exercises login rotation/logout through the real API. It checks horizontal reflow. Headless Chromium emulation is not an actual mobile-device or screen-reader certification.
 
-Full login/workspace UI, invitation/reset onboarding, scoped tenant/client authorization and business lifecycle E2E remain later M2–M4 tasks. The original M1 issue #8 introduced the harness without implementing authentication; see its [historical validation](../planning/m1/validation-issue-8.md). Issue #28 extends that harness with the session acceptance below and needs no schema migration.
+Issue #35 adds real login/workspace UI, invitation/reset onboarding and revoked/archived landing checks. Full tenant/client business lifecycle E2E remains later M2–M4 work. The original M1 issue #8 introduced the harness without implementing authentication; see its [historical validation](../planning/m1/validation-issue-8.md). Issue #28 extends that harness with the session acceptance below and needs no schema migration.
 
 
 ## Session acceptance — issue #28
@@ -81,3 +81,15 @@ Trigger-induced audit failures prove rollback of create/edit/archive/reactivate 
 Coverage includes concurrent enqueue/claims with independent pools, stale-holder fencing, bounded retry/exhaustion/expired payload purge, ciphertext and key errors, account-global reset fixtures, SMTP capture, possible duplicate delivery after acceptance/ack crash, source/compiled worker signals, and UTC timestamps. The migration harness additionally reconstructs populated pre-queue identity/audit data and verifies preservation; cleanup explicitly includes jobs/reset tokens before referenced rows. Real invitation/reset source races remain #33/#34 gates. Deterministic suites still require no database or installed Mailpit.
 
 Review regressions additionally cover post-DATA SMTP reply trickles on deadline/abort/transport close, readiness EOF/timeout, expired-key restart, new-key enqueue after worker startup, rollback of a claim with missing key material, and competing native starts in independent processes. Lifecycle refusal tests include a live mismatched PID, cleanup while running, descendant/dangling symlinks and inherited relay/forward/webhook settings.
+
+
+## Authentication/workspace UI — issue #35
+
+Frontend unit tests cover credentialed CSRF transport, safe errors, duplicate-submit protection, field/focus behavior, workspace switching and late-response cancellation, 401/403/404 identity refresh, logout cache clearing, scrubbed tokens and recovery unavailable states. Existing registration tests remain.
+
+The guarded browser runner enables email configuration only in the API/Playwright Node processes with a fresh ephemeral payload key; Vite/build/browser environments never receive it. No worker or SMTP connection is started. Reset requests use the real UI/API and persist durable jobs; Node-side tests decrypt the local job to open its synthetic email link. Invitation consumption uses synthetic persisted issuances; real producer/SMTP capture stays in the existing integration suites. The tests assert consumption, fresh membership access, password replacement/session revocation and token reuse denial against real PostgreSQL. Browser results do not claim actual email delivery.
+
+Four Chromium cases at 375 × 812 cover owner registration/login/logout/reload, new client invitation with multi-workspace switching and live archive/revocation refresh, existing-account invitation sign-in/acceptance, and configured reset with old-password denial/new-password login/reuse/reload privacy. Referrer meta, address scrubbing, empty browser storage and horizontal reflow are checked. Trace/video/screenshots remain disabled; this is headless emulation, not physical-device or screen-reader certification. No schema/migration change is introduced.
+
+
+Issue #35 review regressions additionally defer identity/logout/acceptance responses to verify both logout orderings, automatic-refresh suppression and explicit recovery, invitation 401/403 error retention, unsent field preservation, shared pending mode protection, failed background workspace refetch with retry, and operation-specific 503 messages. The existing invitation/reset browser cases open a second bearer fragment on the already-open route and assert history scrubbing, cleared old form fields and consumption of the new link.
