@@ -54,7 +54,9 @@ function setup(
   const fetcher = vi.fn((path: string, init?: RequestInit) =>
     path.endsWith('/csrf')
       ? Promise.resolve(json({ csrfToken: 'synthetic-proof' }))
-      : handler(path, init),
+      : routes && /\/(members|invitations)\?/.test(path)
+        ? reply(page())
+        : handler(path, init),
   );
   vi.stubGlobal('fetch', fetcher);
   render(
@@ -359,7 +361,10 @@ const identity = {
   ],
 };
 const workspace = {
-  organization: identity.workspaces[0]!.organization,
+  organization: {
+    ...identity.workspaces[0]!.organization,
+    remindersEnabled: true,
+  },
   membership: { id, role: 'OWNER', clientId: null },
 };
 it.each(['focus', 'visibilitychange', 'poll'])(

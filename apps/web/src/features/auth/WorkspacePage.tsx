@@ -9,6 +9,8 @@ import {
 } from '../../api/session';
 import { emptyClientDraft } from '../clients/client-draft';
 import { ClientsPanel } from '../clients/ClientsPanel';
+import { TeamPanel } from '../workspace/TeamPanel';
+import { emptyTeamDraft } from '../workspace/team-draft';
 import { Button } from '../../components/Button';
 import { useSession } from './useSession';
 
@@ -25,6 +27,7 @@ export function WorkspacePage() {
     scope: '',
     generation: 0,
     draft: emptyClientDraft(),
+    team: emptyTeamDraft(),
   }));
   const [failure, setFailure] = useState('');
   const notice = useRef<HTMLDivElement>(null);
@@ -54,6 +57,7 @@ export function WorkspacePage() {
                   ...current,
                   generation: current.generation + 1,
                   draft: emptyClientDraft(),
+                  team: emptyTeamDraft(),
                 }
               : current,
           );
@@ -87,6 +91,7 @@ export function WorkspacePage() {
       scope: clientScope,
       generation: clientState.generation + 1,
       draft: emptyClientDraft(),
+      team: emptyTeamDraft(),
     });
   }
   const workspace = access.data;
@@ -218,9 +223,25 @@ export function WorkspacePage() {
                     <p>
                       {workspace.membership.role === 'CLIENT'
                         ? 'Your account is connected to this firm. Requests and uploads will be available in a later milestone.'
-                        : 'Your workspace access is active. Team settings and document workflows will be available in later issues.'}
+                        : 'Your workspace access is active. Document workflows will be available in later issues.'}
                     </p>
                   </div>
+                  {workspace.membership.role === 'OWNER' && (
+                    <TeamPanel
+                      key={`team:${clientScope}:${clientState.generation}`}
+                      organizationId={target}
+                      draft={clientState.team}
+                      onSettingsSaved={() => refresh({ automatic: true })}
+                      updateDraft={(update) =>
+                        setClientState((current) =>
+                          current.scope === clientScope &&
+                          current.generation === clientState.generation
+                            ? { ...current, team: update(current.team) }
+                            : current,
+                        )
+                      }
+                    />
+                  )}
                   {workspace.membership.role !== 'CLIENT' && (
                     <ClientsPanel
                       key={`${clientScope}:${clientState.generation}`}
