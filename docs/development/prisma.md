@@ -59,6 +59,10 @@ npm run build
 
 Use `npm run test:unit` for deterministic suites without a database. `npm test` now runs those suites followed by guarded real PostgreSQL integration. The separate browser command shares the same exclusive lifecycle; both fail if prerequisites/PostgreSQL are missing rather than skipping. See [the test guide](../testing/README.md). CLI overrides/guards are also covered by maintained Node tests.
 
+## M2 demo seed
+
+`npm run demo:setup` explicitly provisions a separately owned, checkout-marked demo target and deploys committed migrations there. `demo:seed` uses the existing Prisma/pg connection factory and Argon2id profile; it never invokes migrations or email producers. Reset retains migration history. It is separate from Prisma's implicit seed hooks and the guarded test lifecycle. See [demo commands and accounts](demo-data.md). The fixture's persistence, rollback, repeat/reset and concurrency tests run only through the existing marked integration runner.
+
 ## Runtime pool ownership
 
 `createDatabase` returns readiness/close methods plus a typed `.client`. That Prisma client uses `PrismaPg` with the existing bounded `pg.Pool` and `disposeExternalPool: false`; there is no second unmanaged pool. Cleanup disconnects Prisma first and always ends the owned pool, even if disconnect fails. Importing the factory opens no connection. Services must finish using the client before shutdown; do not reuse it after close.

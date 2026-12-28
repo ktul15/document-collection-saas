@@ -60,6 +60,10 @@ The root development command starts both applications. Frontend edits reload; AP
 
 Use synthetic owner/organization details and `example.test` addresses for local checks. Successful manual registrations persist in the local development database. An authenticated session is created; no email is sent. Clients will join by invitation, not public registration.
 
+## Synthetic M2 demo
+
+Run `npm run demo:setup` then `npm run demo:seed` with the marked cluster running. These explicit commands use a separate, guarded `document_collection_demo` database; repeating the seed preserves existing demo edits. `npm run demo:reset -- --confirm=document_collection_demo` deletes only demo application data before reseeding. Generated demo-only passwords stay in ignored private metadata. See [demo setup, login accounts and safety boundaries](docs/development/demo-data.md) for connection setup and repeat/reset behavior. No mail, sessions or bearer tokens are seeded; M3–M5 workflow data remains deferred.
+
 ## Worker, restart, and shutdown
 
 In a separate terminal, `npm run worker` checks PostgreSQL. By default it reports `delivery.disabled` without queue scans. With explicit email configuration it runs the durable leased email queue; invitation and account password reset delivery are registered by #33/#34. The root dev command does not start the worker. Native SMTP install/start/stop, private key setup, retries and safe queue status are documented in the [email guide](docs/development/email.md).

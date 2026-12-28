@@ -79,6 +79,10 @@ Reset recreates only the fixed development database in the marked cluster; it do
 
 Do not bypass a marker/path/ownership error by editing it or deleting `.local/`. A moved/copied checkout or missing metadata requires deliberate recovery/export, not automatic reset. Issue #5 provides `npm run db:prepare-tests` for marked test/shadow databases. `dcs_dev` still lacks CREATEDB; the dedicated shadow is configured explicitly. The separate integration command can reset only its restricted test schema; it never calls this development reset.
 
+## Synthetic demo database
+
+Issue #37 adds separate `document_collection_demo`/`dcs_demo` resources in the same marked cluster through explicit `demo:setup`, `demo:seed` and exactly confirmed `demo:reset` commands. These never seed or reset development/test/shadow databases. See [demo data](demo-data.md) for additional role/database markers, private password provisioning, accounts and reset limitations.
+
 ## Troubleshooting and handoff
 
 - **Tools missing/wrong major:** select an installed PostgreSQL 18 directory with `PG_BIN` before first setup. Never point PostgreSQL 19 at 18 data. Existing setup uses the recorded binary path; keep those tools available.

@@ -9,6 +9,7 @@
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
+    "prisma/**/*.ts",
     "prisma7.config.ts",
     "vitest.config.ts",
     "vitest.integration.config.ts",
