@@ -68,6 +68,7 @@ model Organization {
   memberships      Membership[]
   invitations      Invitation[]
   notifications    NotificationJob[]
+  templates        Template[]
 
   @@map("organizations")
 }
@@ -234,4 +235,37 @@ model Invitation {
   @@unique([organizationId, id])
   @@index([organizationId, createdAt, id])
   @@map("invitations")
+}
+
+model Template {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  name           String         @db.VarChar(160)
+  description    String?        @db.VarChar(4000)
+  archivedAt     DateTime?      @map("archived_at") @db.Timestamptz(3)
+  revision       Int            @default(1)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  items          TemplateItem[]
+
+  @@unique([organizationId, id], map: "templates_organization_id_key")
+  @@index([organizationId, archivedAt, name, id], map: "templates_organization_archive_name_id_idx")
+  @@map("templates")
+}
+
+model TemplateItem {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  templateId     String   @map("template_id") @db.Uuid
+  label          String   @db.VarChar(160)
+  instructions   String?  @db.VarChar(4000)
+  order          Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  template       Template @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id], map: "template_items_organization_id_key")
+  @@unique([organizationId, templateId, order], map: "template_items_organization_template_order_key")
+  @@map("template_items")
 }

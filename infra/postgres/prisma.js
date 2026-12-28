@@ -451,7 +451,7 @@ export async function withTestDatabase(action, signal) {
         'Populated M1 upgrade did not preserve identity/session data.',
       );
     await client.query(
-      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Clean replay, no-op deploy and populated M1 upgrade passed.');
     // Separately prove that #29 client/contact data survives the new audit migration.
@@ -543,7 +543,7 @@ export async function withTestDatabase(action, signal) {
         'Pre-audit upgrade changed data or backfilled events.',
       );
     await client.query(
-      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
       'Populated pre-audit client/contact upgrade passed without backfill.',
@@ -615,7 +615,7 @@ export async function withTestDatabase(action, signal) {
         'Queue migration changed existing identity/audit data.',
       );
     await client.query(
-      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Populated pre-queue identity/audit upgrade passed.');
     // Verify #33 preserves populated queue rows, including encrypted retained data.
@@ -688,9 +688,115 @@ export async function withTestDatabase(action, signal) {
         'Invitation migration changed existing identity or queue data.',
       );
     await client.query(
-      'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Populated pre-invitation queue upgrade passed.');
+
+    // Verify #48 against the complete populated M2 baseline in the locked test DB.
+    await client.query(
+      'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
+    );
+    for (const migration of [
+      '202612230001_identity_tenancy',
+      '20261224075712_client_role',
+      '20261224075713_client_membership_constraints',
+      '20261224114207_security_audits',
+      '20261224145152_durable_email',
+      '202612250001_invitations',
+    ]) {
+      await client.query(
+        readFileSync(
+          join(root, 'apps/api/prisma/migrations', migration, 'migration.sql'),
+          'utf8',
+        ),
+      );
+      await runProcess(
+        process.execPath,
+        [
+          join(
+            dirname(require.resolve('prisma/package.json')),
+            'build/index.js',
+          ),
+          'migrate',
+          'resolve',
+          '--applied',
+          migration,
+          '--config',
+          config,
+        ],
+        { cwd: root, env, signal: abort.signal },
+      );
+    }
+    await client.query(`
+      INSERT INTO users(id,normalized_email,display_name,password_hash)
+        VALUES('11111111-1111-4111-8111-111111111111','template-upgrade@example.test','Synthetic Upgrade','SYNTHETIC_HASH');
+      INSERT INTO organizations(id,name) VALUES('22222222-2222-4222-8222-222222222222','Synthetic Upgrade');
+      INSERT INTO clients(id,organization_id,business_name,archived_at)
+        VALUES('33333333-3333-4333-8333-333333333333','22222222-2222-4222-8222-222222222222','Synthetic Client',now());
+      INSERT INTO memberships(organization_id,user_id,client_id,role,status)
+        VALUES('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','CLIENT','REVOKED');
+      INSERT INTO sessions(user_id,token_hash,expires_at)
+        VALUES('11111111-1111-4111-8111-111111111111',repeat('a',64),now()+interval '1 day');
+      INSERT INTO audit_events(organization_id,actor_type,actor_id,action,entity_type,entity_id)
+        VALUES('22222222-2222-4222-8222-222222222222','USER','11111111-1111-4111-8111-111111111111','client.archived','client','33333333-3333-4333-8333-333333333333');
+      INSERT INTO invitations(id,organization_id,normalized_email,role,token_hash,expires_at)
+        VALUES('44444444-4444-4444-8444-444444444444','22222222-2222-4222-8222-222222222222','invite@example.test','STAFF',repeat('b',64),now()+interval '1 day');
+      INSERT INTO password_reset_tokens(id,user_id,token_hash,expires_at)
+        VALUES('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111',repeat('c',64),now()+interval '1 day');
+      INSERT INTO notification_jobs(organization_id,source_id,invitation_id,event_type,logical_event_key,expires_at,content_hash,payload)
+        VALUES('22222222-2222-4222-8222-222222222222','44444444-4444-4444-8444-444444444444','44444444-4444-4444-8444-444444444444','INVITATION','template-upgrade-invite',now()+interval '1 day',repeat('d',64),'SYNTHETIC_ENVELOPE');
+      INSERT INTO account_notification_jobs(user_id,reset_token_id,event_type,logical_event_key,expires_at,content_hash,payload)
+        VALUES('11111111-1111-4111-8111-111111111111','55555555-5555-4555-8555-555555555555','PASSWORD_RESET','template-upgrade-reset',now()+interval '1 day',repeat('e',64),'SYNTHETIC_ENVELOPE');
+    `);
+    const m2SnapshotSql = [
+      'users',
+      'organizations',
+      'clients',
+      'memberships',
+      'sessions',
+      'audit_events',
+      'invitations',
+      'password_reset_tokens',
+      'notification_jobs',
+      'account_notification_jobs',
+    ]
+      .map(
+        (table) =>
+          `SELECT '${table}' AS name, jsonb_agg(to_jsonb(t) ORDER BY id) AS rows FROM ${table} t`,
+      )
+      .join(' UNION ALL ');
+    const beforeTemplates = JSON.stringify(
+      (await client.query(m2SnapshotSql)).rows,
+    );
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
+    if (
+      beforeTemplates !==
+      JSON.stringify((await client.query(m2SnapshotSql)).rows)
+    )
+      throw new ToolingError('Template migration changed existing M2 data.');
+    const templateCounts = await client.query(
+      'SELECT (SELECT count(*) FROM templates) + (SELECT count(*) FROM template_items) AS count',
+    );
+    if (templateCounts.rows[0].count !== '0')
+      throw new ToolingError(
+        'Template migration unexpectedly backfilled data.',
+      );
+    await client.query(
+      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+    );
+    console.info(
+      'Populated M2 template upgrade passed without changing identities, clients or delivery jobs.',
+    );
 
     if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
     migrated = true;
@@ -707,7 +813,7 @@ export async function withTestDatabase(action, signal) {
             // Cleanup is confined to the same identity-verified, exclusively locked test DB.
             if (migrated)
               await client.query(
-                'TRUNCATE TABLE notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+                'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
               );
           } finally {
             await client.query('SELECT pg_advisory_unlock(687450005)');

@@ -89,3 +89,31 @@ Registration writes only to the new organization. Account login/logout/replaceme
 Additive migration `20261224145152_durable_email` adds `notification_jobs`, `account_notification_jobs` and minimal `password_reset_tokens`. Tenant jobs have required organization/source references and unique organization/logical key; #33 adds the same-tenant invitation source FK with its model. Account jobs require a User and composite same-user reset-token FK, a unique resetTokenId and unique logical key; no organization/membership is required. #34 owns reset lifecycle behavior.
 
 Both lanes persist bounded state/attempts, due schedule/expiry, random claim token/lease, authenticated encrypted payload, fixed safe error code and timestamps. SQL checks enforce event/state/attempt/lease/payload/finishedAt combinations and token hash shape. Partial due/lease/expiry indexes support bounded claims/recovery/cleanup. A content fingerprint rejects mismatched duplicate enqueue after payload purge; terminal records preserve deduplication. No raw token or recipient is stored outside ciphertext. See [email guide](development/email.md) for key retention and producer atomicity.
+
+## Template persistence — issue #48
+
+The additive [template migration](../apps/api/prisma/migrations/202612280001_templates/migration.sql) introduces `templates` and normalized `template_items`. Both have DB-generated UUIDs, non-null organization ownership, created/updated instants and composite `(organization_id, id)` keys. Templates reference organizations; items reference their actual template through `(organization_id, template_id)`. Foreign keys RESTRICT deletion and key updates, including archived templates. Unreferenced rows remain SQL-deletable; future business APIs expose archival, not hard deletion. No requests, submissions or recurring rules are introduced here.
+
+| Field | Persisted limit / rule |
+|---|---|
+| Template name | Required, 1–160 PostgreSQL characters; trimmed and nonblank; names need not be unique. |
+| Template description | NULL or trimmed, nonblank text, up to 4,000 characters. This follows FR-04's description terminology rather than section 10's logical `instructions` name. |
+| Item label | Required, trimmed and nonblank, up to 160 characters. |
+| Item instructions | NULL or trimmed, nonblank text, up to 4,000 characters. |
+| Item order | Required integer, zero-based 0–99; unique `(organization_id, template_id, order)` caps a template at 100 items. |
+| Template revision | Required positive integer, initially 1. |
+| Template archive timestamp | NULL or an instant no earlier than creation. |
+
+SQL trimming checks reject leading/trailing PostgreSQL POSIX whitespace, including tabs/newlines; internal whitespace is allowed. Optional blank input must become NULL before persistence. Future input validation must normalize with JavaScript `trim()` and enforce these limits, including Unicode character counts where JavaScript UTF-16 length differs from PostgreSQL character length. PostgreSQL character classes and JavaScript trimming are not identical for all Unicode whitespace; application validation is still required.
+
+The tenant/archive/name/id index supports bounded deterministic template lists. The ordered-item unique index also supports fetching a template's items and checking its FK. The database enforces the position range and uniqueness, but does not enforce at least one item, gap-free order or canonical label uniqueness across rows. The future template service must commit 1–100 items with contiguous positions and reject labels duplicated after `label.trim().normalize('NFC').toLowerCase()` within one template. Internal whitespace remains significant; the same label may occur in different templates. No label-uniqueness trigger or extra stored canonical field is introduced in this schema issue.
+
+### Revision and editing contract for the template service
+
+Creation must atomically insert the template and its complete validated item set at revision 1. An edit must check the caller's expected revision under validated tenant scope, serialize changes on the template row (or use a conditional revision update), validate the complete resulting definition, and atomically update metadata/items plus increment the template revision once. Item-only additions, removals, instruction/label edits and reorders also increment the parent revision; effective archival increments it too. Rejected, stale or rolled-back operations must leave revision and items unchanged; stale writes return HTTP 409. The positive SQL check is not automatic revision maintenance or authorization.
+
+Ordering uniqueness is immediate. For a full replacement/reorder, the service can delete and recreate items inside the same locked transaction after validating the complete set; it must not swap occupied positions through conflicting intermediate updates. Template item IDs are definition-row identities, not future request-item identities. Request creation must copy labels/instructions/order into independent immutable request-item snapshots under the same serialized template read, so later edits/archive cannot rewrite history. Future history references require their own restrictive FKs.
+
+This issue supplies persistence and its service contract, not template routes, authorization, audit producers or snapshot behavior. M3 service issues must implement those contracts with the existing transaction/audit patterns; M5 must extend archive behavior to pause dependent recurring rules when those exist. There are no DB triggers automatically modifying revisions or `updated_at`.
+
+The guarded integration lifecycle checks clean migration replay/no-op redeploy and a populated complete M2 upgrade, comparing every existing identity, client, membership, session, audit, invitation, reset-token and both delivery-lane row before/after. It asserts no template backfill. Cleanup explicitly deletes/truncates items before templates alongside existing tables in the exclusively locked marked disposable test database; development data is untouched.

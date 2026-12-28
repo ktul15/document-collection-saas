@@ -274,6 +274,8 @@ it('has lookup/expiry indexes and the expected feature tables', async () => {
     'organizations',
     'password_reset_tokens',
     'sessions',
+    'template_items',
+    'templates',
     'users',
   ]);
 });
