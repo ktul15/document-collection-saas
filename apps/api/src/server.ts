@@ -1,3 +1,4 @@
+import { createTemplateService } from './modules/templates/template-service.js';
 import { createPasswordResetService } from './modules/auth/password-reset-service.js';
 import { createInvitationService } from './modules/invitations/invitation-service.js';
 import { createClientService } from './modules/clients/client-service.js';
@@ -66,6 +67,7 @@ export async function startApi() {
         ),
         organizations: createOrganizationService(database.client),
         clients: createClientService(database.client),
+        templates: createTemplateService(database.client),
         invitations: createInvitationService(
           database.client,
           config,

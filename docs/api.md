@@ -305,3 +305,38 @@ The owner workspace screen provides read-only history, action/entity filters, in
 ## M2 acceptance boundary — issue #38
 
 No endpoint or response contract changes. The guarded acceptance suites exercise the delivered session, tenant/client administration, invitation/reset and owner audit contracts with real PostgreSQL, Chromium and local SMTP. The cross-feature browser case consumes captured invitation/recovery mail using the real delivery runner and production eligibility handlers. [Issue #38 evidence](planning/m2/validation-issue-38.md) maps existing race/isolation tests and records actual results. Request/file/download authorization remains M3/M4 and is not established by M2 acceptance.
+
+## Template management — issue #49
+
+Prefix `T = /api/v1/organizations/:orgId/templates`. All five routes require a fresh active session/account and usable OWNER/STAFF membership. CLIENT roles are denied (403), including list/search and archived detail. Inaccessible tenants and guessed foreign/unknown template UUIDs return 404; malformed UUIDs/input return 422. Responses use no-store. Mutations require exact configured Origin and the session-bound X-CSRF-Token from `/auth/csrf`.
+
+| Method/path | Contract |
+|---|---|
+| GET `T` | `{items,total,limit,offset}` of template summaries. |
+| POST `T` | Create template and ordered items atomically; 201 `{template}`. |
+| GET `T/:id` | 200 `{template}`, including ordered items and archived records. |
+| PATCH `T/:id` | Partial metadata and/or full item replacement with required `expectedRevision`; 200 `{template}`. |
+| POST `T/:id/archive` | No body or `{}`; 200 `{template}`. Idempotent archival preserves timestamp/revision and emits no duplicate event. |
+
+Create example (synthetic):
+
+```json
+{
+  "name": "Monthly bookkeeping",
+  "description": "Synthetic requirements",
+  "items": [
+    { "label": "Bank statement", "instructions": "Synthetic instructions" },
+    { "label": "Receipts" }
+  ]
+}
+```
+
+Name/labels are trimmed nonempty strings of at most 160 JavaScript UTF-16 code units. A template requires 1–100 items; labels must be unique after trimming and lowercasing. Description and per-item instructions are optional nullable strings, trimmed and bounded to 4000 code units; blanks become null. NUL text is rejected. Unknown fields (including item IDs/order, tenant IDs, archive state and server revision) are rejected. Array position sets zero-based item order. Template JSON bodies have a 2 MiB wire limit to accommodate full bounded Unicode definitions; other routes retain 16 KiB. Required bodies use application/json (415 otherwise); oversized/invalid JSON follows existing 413/400 contracts.
+
+PATCH example: `{"expectedRevision":1,"items":[{"label":"Receipts"},{"label":"Bank statement"}]}`. At least one editable field is required. Omitted fields remain unchanged; null/blank clears optional text. Supplied items fully replace definitions atomically, assigning new item UUIDs. Item IDs are not stable external references. Every accepted edit increments revision, including equal-content edits; expectedRevision must be an integer 1–2147483646. Editing stops at revision 2147483646, reserving the final PostgreSQL integer revision (2147483647) for archival. An already-exhausted active record at 2147483647 returns a controlled conflict on archival; repeat archival of an archived record remains successful. Stale edits, revision exhaustion or attempts to edit an archived template return `409 TEMPLATE_CONFLICT` without any partial replacement/audit. Refresh via GET detail for current revision/content. Conflict errors contain no private template data. Archived templates remain readable but cannot be edited or used for new requests; no unarchive or hard-delete endpoint exists.
+
+Summary keys: `id,name,description,archivedAt,revision,createdAt,updatedAt`. Detail adds `items:[{id,label,instructions,order}]`. No tenant ID or internal relationship fields are returned. Dates serialize as ISO timestamps. List query accepts only trimmed `search` (max 160), `status=active|archived|all` (default active), decimal `limit` (default 20, 1–100) and `offset` (default 0, 0–1000000). Search is a case-insensitive literal name substring; percent/underscore/backslash have no wildcard meaning. Ordering is name then UUID ascending; count/items share a RepeatableRead snapshot and tenant/filter predicates. Repeated/array keys and arbitrary sort fields are rejected. Pagination can shift between separate calls after concurrent changes.
+
+Writes use ordered actor User → Organization → Template locks and recheck session/account/membership after authority locks. Future snapshot producers must acquire those locks, then call `requireActiveTemplate` and copy returned definitions inside the same transaction; never snapshot a previous read. This provides serialization with replacement/archive. Actual request snapshots remain a later M3 issue. Transactional sanitized audit events `template.created`, `template.updated`, `template.archived` have TEMPLATE subject UUID and empty metadata; no labels/instructions/descriptions are recorded. Audit failure rolls back the business write, and transaction rollback removes its events. Owner audit queries support these action/entity filters.
+
+The later template UI must explicitly confirm archive and warn about its effect on new requests. M5 must add dependent recurring-rule pausing before recurrence ships. No schema migration, new environment variable or service is introduced; #48's existing template migration is required. Validation is recorded in [issue #49 evidence](planning/m3/validation-issue-49.md).

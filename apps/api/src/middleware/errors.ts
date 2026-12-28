@@ -3,6 +3,11 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  TEMPLATE_CONFLICT: {
+    status: 409,
+    message:
+      'Template changed, is archived or reached its revision limit. Refresh template details.',
+  },
   PASSWORD_RESET_INVALID: {
     status: 400,
     message: 'Password reset cannot be completed.',

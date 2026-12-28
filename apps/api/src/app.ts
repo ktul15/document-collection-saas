@@ -1,3 +1,5 @@
+import { templateRoutes } from './modules/templates/routes.js';
+import type { TemplateService } from './modules/templates/template-service.js';
 import type { PasswordResetService } from './modules/auth/password-reset-service.js';
 import { invitationRoutes } from './modules/invitations/routes.js';
 import type { InvitationService } from './modules/invitations/invitation-service.js';
@@ -26,6 +28,7 @@ interface AppDependencies {
   sessions: SessionService;
   organizations: OrganizationService;
   clients: ClientService;
+  templates?: TemplateService;
   invitations?: InvitationService;
   resets?: PasswordResetService;
   database: Database;
@@ -39,6 +42,7 @@ export function createApp({
   sessions,
   organizations,
   clients,
+  templates,
   invitations,
   resets,
   database,
@@ -62,6 +66,11 @@ export function createApp({
       methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
+  // A full 100-item template with bounded Unicode instructions can exceed 16 KiB.
+  app.use(
+    '/api/v1/organizations/:orgId/templates',
+    express.json({ limit: '2mb', strict: true, inflate: false }),
+  );
   app.use(express.json({ limit: '16kb', strict: true, inflate: false }));
   const api = Router();
   const security = createAuthSecurity(config, sessions);
@@ -70,6 +79,7 @@ export function createApp({
     authRoutes(registerOwner, sessions, config, logger, security, resets),
   );
   if (invitations) api.use(invitationRoutes(invitations, security));
+  if (templates) api.use('/organizations', templateRoutes(templates, security));
   api.use('/organizations', clientRoutes(clients, security));
   api.use('/organizations', organizationRoutes(organizations, security));
   api.use('/health', healthRoutes(database, isShuttingDown));
