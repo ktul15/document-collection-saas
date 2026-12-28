@@ -1,3 +1,5 @@
+import { emptyAuditNavigation } from '../workspace/audit-navigation';
+import { AuditPanel } from '../workspace/AuditPanel';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -28,6 +30,7 @@ export function WorkspacePage() {
     generation: 0,
     draft: emptyClientDraft(),
     team: emptyTeamDraft(),
+    audit: emptyAuditNavigation(),
   }));
   const [failure, setFailure] = useState('');
   const notice = useRef<HTMLDivElement>(null);
@@ -58,6 +61,7 @@ export function WorkspacePage() {
                   generation: current.generation + 1,
                   draft: emptyClientDraft(),
                   team: emptyTeamDraft(),
+                  audit: emptyAuditNavigation(),
                 }
               : current,
           );
@@ -92,6 +96,7 @@ export function WorkspacePage() {
       generation: clientState.generation + 1,
       draft: emptyClientDraft(),
       team: emptyTeamDraft(),
+      audit: emptyAuditNavigation(),
     });
   }
   const workspace = access.data;
@@ -237,6 +242,21 @@ export function WorkspacePage() {
                           current.scope === clientScope &&
                           current.generation === clientState.generation
                             ? { ...current, team: update(current.team) }
+                            : current,
+                        )
+                      }
+                    />
+                  )}
+                  {workspace.membership.role === 'OWNER' && (
+                    <AuditPanel
+                      key={`audit:${clientScope}:${clientState.generation}`}
+                      organizationId={target}
+                      navigation={clientState.audit}
+                      updateNavigation={(update) =>
+                        setClientState((current) =>
+                          current.scope === clientScope &&
+                          current.generation === clientState.generation
+                            ? { ...current, audit: update(current.audit) }
                             : current,
                         )
                       }

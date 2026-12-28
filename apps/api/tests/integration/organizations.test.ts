@@ -622,3 +622,122 @@ it('rejects known permission denials without waiting on tenant or target User mu
     await f.db.membership.findUnique({ where: { id: f.staff.member.id } }),
   ).toMatchObject({ status: 'ACTIVE' });
 });
+
+it('serves owner-only tenant-scoped audit pages with deterministic ties and sanitized projections', async () => {
+  const f = await fixture();
+  const path = `/api/v1/organizations/${f.org.id}/audit-events`;
+  const occurredAt = new Date('2026-01-01T12:00:00Z');
+  const data = {
+    organizationId: f.org.id,
+    actorType: 'USER' as const,
+    actorId: f.owner.user.id,
+    action: 'client.created',
+    entityType: 'CLIENT',
+    entityId: f.client.id,
+    occurredAt,
+    metadata: { password: 'PRIVATE_AUDIT_SECRET' },
+  };
+  await f.db.auditEvent.createMany({
+    data: [
+      { ...data, id: '00000000-0000-4000-8000-000000000001' },
+      { ...data, id: '00000000-0000-4000-8000-000000000002', metadata: {} },
+      {
+        ...data,
+        organizationId: f.foreign.id,
+        actorId: f.outsider.user.id,
+        entityId: f.foreign.id,
+      },
+    ],
+  });
+  const ownerHttp = await http(f.owner.grant.token);
+  const first = await ownerHttp.get(
+    `${path}?limit=1&action=client.created&entityType=CLIENT&from=2026-01-01T00:00:00Z&to=2026-01-01T23:59:59Z`,
+  );
+  expect(first.status).toBe(200);
+  expect(first.headers['cache-control']).toBe('no-store');
+  expect(first.body).toMatchObject({
+    total: 2,
+    limit: 1,
+    offset: 0,
+    items: [{ id: '00000000-0000-4000-8000-000000000002', metadata: {} }],
+  });
+  const second = await ownerHttp.get(`${path}?limit=1&offset=1`);
+  expect(second.body).toMatchObject({
+    total: 2,
+    items: [{ id: '00000000-0000-4000-8000-000000000001', metadata: {} }],
+  });
+  expect(JSON.stringify(second.body)).not.toMatch(
+    /PRIVATE|password|email|displayName|organizationId/,
+  );
+  expect(
+    (await ownerHttp.get(`${path}?from=2026-01-02T00:00:00Z`)).body,
+  ).toMatchObject({ total: 0, items: [] });
+  for (const actor of [f.staff, f.contact]) {
+    expect((await (await http(actor.grant.token)).get(path)).status).toBe(403);
+  }
+  expect(
+    (
+      await (
+        await http(f.outsider.grant.token)
+      ).get(`${path}?offset=1&action=client.created`)
+    ).status,
+  ).toBe(404);
+  expect(
+    (await ownerHttp.get(path.replace(f.org.id, f.foreign.id))).status,
+  ).toBe(404);
+  expect((await ownerHttp.get(`${path}?orderBy=email`)).status).toBe(422);
+  for (const field of ['from', 'to']) {
+    expect(
+      (await ownerHttp.get(`${path}?${field}=0000-01-01T00:00:00Z`)).status,
+    ).toBe(422);
+    expect(
+      (await ownerHttp.get(`${path}?${field}=0001-01-01T00:00:00Z`)).status,
+    ).toBe(200);
+    expect(
+      (await ownerHttp.get(`${path}?${field}=9999-12-31T23:59:59.999Z`)).status,
+    ).toBe(200);
+  }
+  await f.db.membership.update({
+    where: { id: f.owner.member.id },
+    data: { status: 'REVOKED' },
+  });
+  expect((await ownerHttp.get(path)).status).toBe(404);
+});
+
+it('keeps audit pages in one repeatable-read snapshot while concurrent events commit', async () => {
+  const { readAuditPage } =
+    await import('../../src/modules/audit/audit-reader.js');
+  const f = await fixture();
+  await f.db.$transaction(
+    async (tx) => {
+      const before = await readAuditPage(tx, f.org.id, {
+        limit: 20,
+        offset: 0,
+      });
+      expect(before.total).toBe(0);
+      await f.db.auditEvent.create({
+        data: {
+          organizationId: f.org.id,
+          actorType: 'SYSTEM',
+          actorId: null,
+          action: 'client.created',
+          entityType: 'CLIENT',
+          entityId: f.client.id,
+          metadata: {},
+        },
+      });
+      expect(
+        await readAuditPage(tx, f.org.id, { limit: 20, offset: 0 }),
+      ).toEqual(before);
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
+  expect(
+    (
+      await service().auditEvents(f.owner.auth, f.org.id, {
+        limit: 20,
+        offset: 0,
+      })
+    ).total,
+  ).toBe(1);
+});

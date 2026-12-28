@@ -54,7 +54,7 @@ function setup(
   const fetcher = vi.fn((path: string, init?: RequestInit) =>
     path.endsWith('/csrf')
       ? Promise.resolve(json({ csrfToken: 'synthetic-proof' }))
-      : routes && /\/(members|invitations)\?/.test(path)
+      : routes && /\/(members|invitations|audit-events)\?/.test(path)
         ? reply(page())
         : handler(path, init),
   );

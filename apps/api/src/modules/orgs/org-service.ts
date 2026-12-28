@@ -1,3 +1,5 @@
+import { readAuditPage } from '../audit/audit-reader.js';
+import type { AuditQuery } from '../audit/audit-query.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../middleware/errors.js';
 import {
@@ -17,6 +19,21 @@ import {
 
 export function createOrganizationService(client: PrismaClient) {
   return {
+    auditEvents(
+      auth: PresentedSession,
+      organizationId: string,
+      query: AuditQuery,
+    ) {
+      return client.$transaction(
+        async (tx) => {
+          await assertSession(tx, auth);
+          const scope = await resolveWorkspace(tx, auth.userId, organizationId);
+          requireOwner(scope.role);
+          return readAuditPage(tx, organizationId, query);
+        },
+        { isolationLevel: 'RepeatableRead' },
+      );
+    },
     details(auth: PresentedSession, organizationId: string) {
       return client.$transaction(
         async (tx) => {

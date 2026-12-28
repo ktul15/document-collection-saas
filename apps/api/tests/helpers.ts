@@ -64,6 +64,10 @@ export function dependencies() {
         >(),
     },
     organizations: {
+      auditEvents:
+        vi.fn<
+          import('../src/modules/orgs/org-service.js').OrganizationService['auditEvents']
+        >(),
       details:
         vi.fn<
           import('../src/modules/orgs/org-service.js').OrganizationService['details']

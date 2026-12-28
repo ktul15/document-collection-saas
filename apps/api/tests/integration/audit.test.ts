@@ -627,6 +627,13 @@ it('adds no audit events for validation/duplicate failures or read-only and abse
           `/api/v1/organizations/${saved.organization.id}/audit-events`,
         )
       ).status,
-    ).toBe(404);
+    ).toBe(method === 'get' ? 401 : 404);
+  expect(
+    (
+      await request(server)
+        .get(`/api/v1/organizations/${saved.organization.id}/audit-events`)
+        .set('Cookie', `dcs_session=${saved.grant.token}`)
+    ).status,
+  ).toBe(200);
   expect(await opened.persistence.client.auditEvent.count()).toBe(1);
 });

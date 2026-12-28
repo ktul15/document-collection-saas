@@ -281,7 +281,9 @@ it.each(['STAFF', 'CLIENT'])(
       screen.queryByRole('heading', { name: 'Team and workspace settings' }),
     ).toBeNull();
     expect(
-      fetcher.mock.calls.some(([path]) => /members|invitations/.test(path)),
+      fetcher.mock.calls.some(([path]) =>
+        /members|invitations|audit-events/.test(path),
+      ),
     ).toBe(false);
   },
 );

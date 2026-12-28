@@ -1,3 +1,4 @@
+import { auditQuerySchema } from '../audit/audit-query.js';
 import { Router, type RequestHandler } from 'express';
 import type { z } from 'zod';
 import { HttpError } from '../../middleware/errors.js';
@@ -29,6 +30,15 @@ export function organizationRoutes(
     if (!current) throw new HttpError('UNAUTHENTICATED');
     return current;
   }
+  router.get('/:orgId/audit-events', ...authenticated, async (req, res) => {
+    res.json(
+      await service.auditEvents(
+        auth(req),
+        parse(uuidSchema, req.params.orgId),
+        parse(auditQuerySchema, req.query),
+      ),
+    );
+  });
   router.get('/:orgId', ...authenticated, async (req, res) => {
     res.json(
       await service.details(auth(req), parse(uuidSchema, req.params.orgId)),

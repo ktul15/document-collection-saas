@@ -122,6 +122,10 @@ At `/workspace`, owners can edit workspace name, IANA timezone and the default r
 
 Owner controls require checked workspace authority and are hidden during session validation. Drafts and pending locks survive same-account rechecks in page memory, then clear on account/workspace/role change or failed authority. Server authorization remains authoritative. Changes use fresh CSRF proofs and reload persisted results. No migration, dependency or environment change is required. Validation is recorded in [issue #39 evidence](docs/planning/m2/validation-issue-39.md).
 
+## Owner audit history
+
+At `/workspace`, owners can inspect read-only history with action/entity and inclusive UTC date filters, reset and 20-event pages. Events show UTC timestamps, actor type/ID and sanitized metadata; account details and private content are excluded. Staff/client roles cannot read organization history. History is hidden during authority rechecks; filters/page survive successful same-authority rechecks and clear on lost/changed scope. Pages use newest timestamp then ID; concurrent writes can shift subsequent offset pages. No migration, dependency, environment or service change is required. See the [API contract](docs/api.md#owner-audit-history--issue-40).
+
 ## Production builds and preview
 
 `npm run build` typechecks/builds web assets and compiles the API. To check compiled processes locally, run the API with `npm run start --workspace @document-collection/api` and the worker with `npm run start:worker`, in separate terminals after stopping their source counterparts.
