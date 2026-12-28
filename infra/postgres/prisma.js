@@ -451,7 +451,7 @@ export async function withTestDatabase(action, signal) {
         'Populated M1 upgrade did not preserve identity/session data.',
       );
     await client.query(
-      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Clean replay, no-op deploy and populated M1 upgrade passed.');
     // Separately prove that #29 client/contact data survives the new audit migration.
@@ -543,7 +543,7 @@ export async function withTestDatabase(action, signal) {
         'Pre-audit upgrade changed data or backfilled events.',
       );
     await client.query(
-      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
       'Populated pre-audit client/contact upgrade passed without backfill.',
@@ -615,7 +615,7 @@ export async function withTestDatabase(action, signal) {
         'Queue migration changed existing identity/audit data.',
       );
     await client.query(
-      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Populated pre-queue identity/audit upgrade passed.');
     // Verify #33 preserves populated queue rows, including encrypted retained data.
@@ -688,11 +688,11 @@ export async function withTestDatabase(action, signal) {
         'Invitation migration changed existing identity or queue data.',
       );
     await client.query(
-      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Populated pre-invitation queue upgrade passed.');
 
-    // Verify #48 against the complete populated M2 baseline in the locked test DB.
+    // Verify #48/#50 against the complete populated M2 baseline in the locked test DB.
     await client.query(
       'DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dcs_test;',
     );
@@ -783,19 +783,21 @@ export async function withTestDatabase(action, signal) {
       beforeTemplates !==
       JSON.stringify((await client.query(m2SnapshotSql)).rows)
     )
-      throw new ToolingError('Template migration changed existing M2 data.');
+      throw new ToolingError(
+        'Template/request migrations changed existing M2 data.',
+      );
     const templateCounts = await client.query(
-      'SELECT (SELECT count(*) FROM templates) + (SELECT count(*) FROM template_items) AS count',
+      'SELECT (SELECT count(*) FROM templates) + (SELECT count(*) FROM template_items) + (SELECT count(*) FROM requests) + (SELECT count(*) FROM request_items) + (SELECT count(*) FROM idempotency_records) AS count',
     );
     if (templateCounts.rows[0].count !== '0')
       throw new ToolingError(
-        'Template migration unexpectedly backfilled data.',
+        'Template/request migrations unexpectedly backfilled data.',
       );
     await client.query(
-      'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
-      'Populated M2 template upgrade passed without changing identities, clients or delivery jobs.',
+      'Populated M2 template/request upgrade passed without changing identities, clients or delivery jobs.',
     );
 
     if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');
@@ -813,7 +815,7 @@ export async function withTestDatabase(action, signal) {
             // Cleanup is confined to the same identity-verified, exclusively locked test DB.
             if (migrated)
               await client.query(
-                'TRUNCATE TABLE template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+                'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
               );
           } finally {
             await client.query('SELECT pg_advisory_unlock(687450005)');

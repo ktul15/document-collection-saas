@@ -57,18 +57,20 @@ model User {
 }
 
 model Organization {
-  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name             String            @db.VarChar(160)
-  timezone         String            @default("UTC") @db.VarChar(64)
-  remindersEnabled Boolean           @default(true) @map("reminders_enabled")
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  auditEvents      AuditEvent[]
-  clients          Client[]
-  memberships      Membership[]
-  invitations      Invitation[]
-  notifications    NotificationJob[]
-  templates        Template[]
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name               String              @db.VarChar(160)
+  timezone           String              @default("UTC") @db.VarChar(64)
+  remindersEnabled   Boolean             @default(true) @map("reminders_enabled")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  auditEvents        AuditEvent[]
+  clients            Client[]
+  memberships        Membership[]
+  invitations        Invitation[]
+  notifications      NotificationJob[]
+  templates          Template[]
+  requests           Request[]
+  idempotencyRecords IdempotencyRecord[]
 
   @@map("organizations")
 }
@@ -122,6 +124,7 @@ model Client {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   memberships    Membership[]
   invitations    Invitation[]
+  requests       Request[]
 
   @@unique([organizationId, id], map: "clients_organization_id_key")
   @@index([organizationId, archivedAt, businessName], map: "clients_organization_archive_name_idx")
@@ -248,6 +251,7 @@ model Template {
   updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   items          TemplateItem[]
+  requests       Request[]
 
   @@unique([organizationId, id], map: "templates_organization_id_key")
   @@index([organizationId, archivedAt, name, id], map: "templates_organization_archive_name_id_idx")
@@ -268,4 +272,88 @@ model TemplateItem {
   @@unique([organizationId, id], map: "template_items_organization_id_key")
   @@unique([organizationId, templateId, order], map: "template_items_organization_template_order_key")
   @@map("template_items")
+}
+
+enum RequestState {
+  OPEN
+  COMPLETED
+  CANCELLED
+
+  @@map("request_state")
+}
+
+enum RequestItemStatus {
+  MISSING
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+
+  @@map("request_item_status")
+}
+
+model Request {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String              @map("organization_id") @db.Uuid
+  clientId           String              @map("client_id") @db.Uuid
+  templateId         String?             @map("template_id") @db.Uuid
+  title              String              @db.VarChar(160)
+  periodLabel        String              @map("period_label") @db.VarChar(160)
+  dueAt              DateTime            @map("due_at") @db.Timestamptz(3)
+  dueDateTimezone    String              @map("due_date_timezone") @db.VarChar(64)
+  instructions       String?             @db.VarChar(4000)
+  revision           Int                 @default(1)
+  state              RequestState        @default(OPEN)
+  completedAt        DateTime?           @map("completed_at") @db.Timestamptz(3)
+  cancelledAt        DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?             @map("cancellation_reason") @db.VarChar(4000)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  client             Client              @relation(fields: [organizationId, clientId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "requests_organization_client_fkey")
+  template           Template?           @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "requests_organization_template_fkey")
+  items              RequestItem[]
+  idempotencyRecords IdempotencyRecord[]
+
+  @@unique([organizationId, id], map: "requests_organization_id_key")
+  @@index([organizationId, state, dueAt, id], map: "requests_organization_state_due_id_idx")
+  @@index([organizationId, clientId, createdAt, id], map: "requests_organization_client_created_id_idx")
+  @@index([organizationId, templateId], map: "requests_organization_template_idx")
+  @@map("requests")
+}
+
+model RequestItem {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  requestId      String            @map("request_id") @db.Uuid
+  label          String            @db.VarChar(160)
+  instructions   String?           @db.VarChar(4000)
+  order          Int
+  status         RequestItemStatus @default(MISSING)
+  revision       Int               @default(1)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  request        Request           @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "request_items_organization_request_fkey")
+
+  @@unique([organizationId, id], map: "request_items_organization_id_key")
+  @@unique([organizationId, requestId, order], map: "request_items_organization_request_order_key")
+  @@index([organizationId, status, requestId], map: "request_items_organization_status_request_idx")
+  @@map("request_items")
+}
+
+model IdempotencyRecord {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  operation       String       @db.VarChar(80)
+  key             String       @db.VarChar(160)
+  fingerprint     String       @db.Char(64)
+  resultRequestId String       @map("result_request_id") @db.Uuid
+  expiresAt       DateTime     @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resultRequest   Request      @relation(fields: [organizationId, resultRequestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "idempotency_records_organization_result_fkey")
+
+  @@unique([organizationId, operation, key], map: "idempotency_records_organization_operation_key")
+  @@index([expiresAt, id], map: "idempotency_records_expiry_id_idx")
+  @@index([organizationId, resultRequestId], map: "idempotency_records_organization_result_idx")
+  @@map("idempotency_records")
 }
