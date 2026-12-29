@@ -66,11 +66,15 @@ Issue #49 adds owner/staff template list/search, creation, revision-checked edit
 
 ## Manual request creation API
 
-Issue #51 adds owner/staff `POST /api/v1/organizations/:orgId/requests` with required `Idempotency-Key` and preview template revision, atomic ordered snapshots/audit, organization-timezone due dates and 24-hour retry receipts. See the [API contract](docs/api.md#manual-request-creation--issue-51). The existing worker performs bounded expired-key cleanup even with SMTP disabled; see [maintenance](docs/development/request-maintenance.md). No new dependencies, migrations or environment settings beyond #50 are required. Request screens/list/detail and new-request notification enqueueing follow in later M3 issues.
+Issue #51 adds owner/staff `POST /api/v1/organizations/:orgId/requests` with required `Idempotency-Key` and preview template revision, atomic ordered snapshots/audit, organization-timezone due dates and 24-hour retry receipts. See the [API contract](docs/api.md#manual-request-creation--issue-51). The existing worker performs bounded expired-key cleanup even with SMTP disabled; see [maintenance](docs/development/request-maintenance.md). No new dependencies, migrations or environment settings beyond #50 are required. Request screens and new-request notification enqueueing follow in later M3 issues.
 
 ## Request updates and cancellation API
 
 Issue #52 adds revision-checked owner/staff OPEN-request due-date/instruction edits and terminal cancellation with a required reason. Cancellation remains available for archived clients; item definitions remain unchanged. See the [API contract](docs/api.md#request-updates-and-terminal-cancellation--issue-52) and [shared M4 lock contract](docs/decisions/0008-request-state-and-cancellation.md). No new migration, dependency, environment setting or service is required.
+
+## Staff request query API
+
+Issue #53 adds scoped owner/staff request lists, snapshot detail, bounded safe request activity and `/clients/:clientId/request-summary` counts/due dates. Lists support literal search, status/client/inclusive due-time filters and bounded pagination. Progress uses persisted item states; recurring overview remains unavailable until M5 and client portal reads arrive in M4. See the [query contract](docs/api.md#staff-request-queries-and-client-summary--issue-53). No migration, dependency, service or environment change is required.
 
 ## Synthetic M2 demo
 

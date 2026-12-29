@@ -27,6 +27,15 @@ import {
   manualRequestOperation,
 } from './request-store.js';
 
+import { findClient } from '../clients/client-store.js';
+import {
+  requestSummaries,
+  isOverdue,
+  requestSummarySelect,
+  type RequestsQuery,
+  type RequestPage,
+} from './request-query.js';
+
 import { withRequestRetry } from './request-transaction.js';
 
 export function createRequestService(db: PrismaClient) {
@@ -39,6 +48,30 @@ export function createRequestService(db: PrismaClient) {
     const scope = await resolveWorkspace(tx, auth.userId, organizationId);
     if (scope.role !== 'OWNER' && scope.role !== 'STAFF')
       throw new HttpError('FORBIDDEN');
+  }
+  async function read<T>(
+    auth: PresentedSession,
+    organizationId: string,
+    work: (tx: Prisma.TransactionClient, now: Date) => Promise<T>,
+  ) {
+    return db.$transaction(
+      async (tx) => {
+        await authorize(tx, auth, organizationId);
+        return work(tx, new Date());
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+  async function find(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    id: string,
+  ) {
+    const request = await tx.request.findFirst({
+      where: { organizationId, id },
+      select: { id: true },
+    });
+    if (!request) throw new HttpError('NOT_FOUND');
   }
   async function mutate(
     auth: PresentedSession,
@@ -112,6 +145,117 @@ export function createRequestService(db: PrismaClient) {
     );
   }
   return {
+    list(auth: PresentedSession, organizationId: string, query: RequestsQuery) {
+      return read(auth, organizationId, async (tx, now) => {
+        if (query.clientId)
+          await findClient(tx, organizationId, query.clientId);
+        return requestSummaries(tx, organizationId, query, now);
+      });
+    },
+    details(auth: PresentedSession, organizationId: string, id: string) {
+      return read(auth, organizationId, async (tx, now) => {
+        const row = await tx.request.findFirst({
+          where: { organizationId, id },
+          select: {
+            ...requestSummarySelect,
+            instructions: true,
+            completedAt: true,
+            cancelledAt: true,
+            cancellationReason: true,
+            items: {
+              select: {
+                id: true,
+                label: true,
+                instructions: true,
+                order: true,
+                status: true,
+                revision: true,
+              },
+              orderBy: [{ order: 'asc' }, { id: 'asc' }],
+            },
+          },
+        });
+        if (!row) throw new HttpError('NOT_FOUND');
+        const { _count, ...request } = row;
+        return {
+          request: {
+            ...request,
+            progress: {
+              approved: row.items.filter((i) => i.status === 'APPROVED').length,
+              total: _count.items,
+            },
+            overdue: isOverdue(row, now),
+          },
+        };
+      });
+    },
+    activity(
+      auth: PresentedSession,
+      organizationId: string,
+      id: string,
+      page: RequestPage,
+    ) {
+      return read(auth, organizationId, async (tx) => {
+        await find(tx, organizationId, id);
+        const where = {
+          organizationId,
+          entityId: id,
+          entityType: 'REQUEST',
+          action: {
+            in: ['request.created', 'request.updated', 'request.cancelled'],
+          },
+        };
+        const total = await tx.auditEvent.count({ where });
+        const items = await tx.auditEvent.findMany({
+          where,
+          select: { id: true, action: true, occurredAt: true },
+          orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+          take: page.limit,
+          skip: page.offset,
+        });
+        return { items, total, ...page };
+      });
+    },
+    clientOverview(
+      auth: PresentedSession,
+      organizationId: string,
+      clientId: string,
+    ) {
+      return read(auth, organizationId, async (tx, now) => {
+        await findClient(tx, organizationId, clientId);
+        const where = { organizationId, clientId };
+        const open = await tx.request.count({
+          where: { ...where, state: 'OPEN' },
+        });
+        const completed = await tx.request.count({
+          where: { ...where, state: 'COMPLETED' },
+        });
+        const outstandingItems = await tx.requestItem.count({
+          where: {
+            organizationId,
+            status: { not: 'APPROVED' },
+            request: { ...where, state: 'OPEN' },
+          },
+        });
+        const dates = await tx.request.aggregate({
+          where: { ...where, state: 'OPEN' },
+          _min: { dueAt: true },
+          _max: { dueAt: true },
+        });
+        const overdue = await tx.request.count({
+          where: { ...where, state: 'OPEN', dueAt: { lt: now } },
+        });
+        return {
+          open,
+          completed,
+          outstandingItems,
+          overdue,
+          earliestDueAt: dates._min.dueAt,
+          latestDueAt: dates._max.dueAt,
+          recurringRules: { available: false },
+        };
+      });
+    },
     edit(
       auth: PresentedSession,
       organizationId: string,

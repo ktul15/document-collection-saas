@@ -1,4 +1,11 @@
-import { Router } from 'express';
+import { requestPageSchema, requestsQuerySchema } from './request-query.js';
+import {
+  Router,
+  type Request,
+  type Response,
+  type NextFunction,
+} from 'express';
+import { z } from 'zod';
 import { HttpError } from '../../middleware/errors.js';
 import type { createAuthSecurity } from '../auth/security.js';
 import { uuidSchema } from '../orgs/org-schema.js';
@@ -15,6 +22,70 @@ export function requestRoutes(
   security: ReturnType<typeof createAuthSecurity>,
 ) {
   const router = Router();
+  function parse<T>(schema: z.ZodType<T>, input: unknown): T {
+    const result = schema.safeParse(input);
+    if (!result.success) throw new HttpError('VALIDATION_ERROR');
+    return result.data;
+  }
+  function auth(req: Request) {
+    const current = security.context(req).auth;
+    if (!current) throw new HttpError('UNAUTHENTICATED');
+    return current;
+  }
+  const authenticated = [
+    security.prepare,
+    (req: Request, res: Response, next: NextFunction) => {
+      auth(req);
+      res.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+  ];
+  const base = '/:orgId/requests';
+  const target = `${base}/:requestId`;
+  const noQuery = z.object({}).strict();
+  router.get(base, ...authenticated, async (req, res) => {
+    res.json(
+      await service.list(
+        auth(req),
+        parse(uuidSchema, req.params.orgId),
+        parse(requestsQuerySchema, req.query),
+      ),
+    );
+  });
+  router.get(target, ...authenticated, async (req, res) => {
+    parse(noQuery, req.query);
+    res.json(
+      await service.details(
+        auth(req),
+        parse(uuidSchema, req.params.orgId),
+        parse(uuidSchema, req.params.requestId),
+      ),
+    );
+  });
+  router.get(`${target}/activity`, ...authenticated, async (req, res) => {
+    res.json(
+      await service.activity(
+        auth(req),
+        parse(uuidSchema, req.params.orgId),
+        parse(uuidSchema, req.params.requestId),
+        parse(requestPageSchema, req.query),
+      ),
+    );
+  });
+  router.get(
+    '/:orgId/clients/:clientId/request-summary',
+    ...authenticated,
+    async (req, res) => {
+      parse(noQuery, req.query);
+      res.json(
+        await service.clientOverview(
+          auth(req),
+          parse(uuidSchema, req.params.orgId),
+          parse(uuidSchema, req.params.clientId),
+        ),
+      );
+    },
+  );
   router.post(
     '/:orgId/requests',
     security.prepare,

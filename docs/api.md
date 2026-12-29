@@ -379,3 +379,30 @@ Both return 200, `Cache-Control: no-store`, and `{request:{id,state,revision,due
 expectedRevision is an integer 1–2147483647. Every accepted write, including an equal-content edit, increments revision. Edits stop at 2147483646 to reserve the final integer for cancellation. Stale revisions, terminal states, exhausted revision capacity or three failed transaction-conflict attempts return `409 REQUEST_CONFLICT`, with no private state. Cancellation retries also conflict after success; refresh current state rather than silently replacing a reason. Invalid/unknown fields or identifiers return 422; missing/foreign request or revoked workspace access returns 404; client roles return 403; revoked/expired sessions return 401. Existing safe transport/error contracts apply.
 
 Writers use User → Organization → Request row locks, recheck fresh authority and read state/revision after waiting. Audit events `request.updated` and `request.cancelled` use REQUEST UUID and empty metadata; reason/instructions/dates never enter audit metadata. Owner audit filters accept both actions. Audit failure rolls back the mutation. Only recognized serialization/deadlock failures retry the entire transaction, at most three attempts. No external effects run inside it. M4 upload/review/completion must reuse this shared request lock and terminal-state checks; see [ADR 0008](decisions/0008-request-state-and-cancellation.md). No migration, dependency, environment setting or service is added.
+
+## Staff request queries and client summary — issue #53
+
+All routes below use `/api/v1/organizations/:orgId`, return `Cache-Control: no-store`, and require a fresh session and active OWNER/STAFF membership. CLIENT receives `403`; missing/inaccessible organization or scoped resources receive `404`; unauthenticated requests receive `401`. Archived client history remains readable by staff. Existing own-client detail and owner-only organization audit authorization remain unchanged.
+
+| GET route | Contract |
+| --- | --- |
+| `/requests` | `{items,total,limit,offset}`; default 20/max 100, offset 0–1000000. |
+| `/requests/:requestId` | `{request}` with immutable ordered snapshot items and current persisted item states. |
+| `/requests/:requestId/activity` | Bounded `{items,total,limit,offset}` request activity page. |
+| `/clients/:clientId/request-summary` | Counts and due-date bounds for that client; no request list embedded. |
+
+List query fields are `search` (trimmed, max 160; case-insensitive literal substring across title, period label and client business name), `status` (`OPEN`, `COMPLETED`, `CANCELLED`, default `all`), `clientId` (UUID), `dueFrom` and `dueTo` (inclusive ISO timestamps with UTC/offset; years 0001–9999 both before and after UTC conversion), `limit` and `offset`. Reversed ranges, repeated/unknown parameters and invalid values return `422 VALIDATION_ERROR`. A missing/cross-tenant client filter returns `404`. Detail/summary accept no query parameters; activity accepts only pagination.
+
+Lists sort by dueAt then ID ascending; activity sorts by occurredAt then ID descending. Pages/counts use one repeatable-read snapshot and are stable for unchanged data; concurrent changes can shift later offset pages. No sort override is supported.
+
+List entries contain `id`, `clientId`, safe `client: {id,businessName}`, `title`, `periodLabel`, `state`, `revision`, `dueAt`, `dueDateTimezone`, `createdAt`, `progress: {approved,total}` and `overdue`. Detail adds `instructions`, `completedAt`, `cancelledAt`, `cancellationReason` and `items: [{id,label,instructions,order,status,revision}]` ordered by snapshot order then ID. Progress counts persisted APPROVED items; all M3-created items remain MISSING until M4. Overdue means state OPEN and the captured current time is strictly greater than dueAt; terminal requests are never overdue. Submission/history/download/feedback contracts arrive in M4.
+
+Activity projects only `request.created`, `request.updated` and `request.cancelled` audit rows matching organization, request ID and REQUEST entity type. Entries contain only `{id,action,occurredAt}`. Raw metadata, actors, unrelated events and owner-only organization history are excluded.
+
+Example client summary:
+
+```json
+{"open":2,"completed":1,"outstandingItems":5,"overdue":1,"earliestDueAt":"2026-12-01T23:59:59.999Z","latestDueAt":"2026-12-31T23:59:59.999Z","recurringRules":{"available":false}}
+```
+
+Outstanding items are all non-APPROVED items on OPEN requests, including pending review. Due-date bounds cover OPEN requests (including overdue); both are null when none exist. Canceled/completed requests do not contribute outstanding items or due-date bounds. Use the paginated request list with `clientId` for individual due dates. Recurring-rule overview remains explicitly unavailable until M5. No new migration, dependency, environment setting or service is required.

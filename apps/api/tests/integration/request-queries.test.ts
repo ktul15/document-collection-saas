@@ -1,0 +1,500 @@
+import { createTemplateService } from '../../src/modules/templates/template-service.js';
+import { createRequestService } from '../../src/modules/requests/request-service.js';
+import { createRequestSchema } from '../../src/modules/requests/request-schema.js';
+import { createClientService } from '../../src/modules/clients/client-service.js';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { openTestPersistence, clearTestData } from '../support/postgres.js';
+import { createApp } from '../../src/app.js';
+import { createOrganizationService } from '../../src/modules/orgs/org-service.js';
+import { createSessionService } from '../../src/modules/auth/session-service.js';
+import { createRegistrationService } from '../../src/modules/auth/registration-service.js';
+import { createRegistrationStore } from '../../src/modules/auth/registration-store.js';
+import { createSessionGrant } from '../../src/modules/auth/session-token.js';
+import type { MembershipRole } from '../../src/generated/prisma/client.js';
+
+let opened: Awaited<ReturnType<typeof openTestPersistence>>;
+beforeAll(async () => {
+  opened = await openTestPersistence();
+});
+afterEach(async () => {
+  await clearTestData(opened.persistence);
+});
+afterAll(async () => {
+  await opened?.persistence.close();
+});
+function service() {
+  return createTemplateService(opened.persistence.client);
+}
+function app() {
+  return createApp({
+    clients: createClientService(opened.persistence.client),
+    templates: service(),
+    requests: requests(),
+    config: opened.config,
+    database: opened.persistence,
+    logger: () => {},
+    organizations: createOrganizationService(opened.persistence.client),
+    sessions: createSessionService(opened.persistence.client),
+    registerOwner: createRegistrationService(
+      createRegistrationStore(opened.persistence.client),
+    ),
+  });
+}
+async function fixture() {
+  const db = opened.persistence.client;
+  const org = await db.organization.create({
+    data: { name: 'Synthetic Firm' },
+  });
+  const foreign = await db.organization.create({
+    data: { name: 'Synthetic Firm' },
+  });
+  const client = await db.client.create({
+    data: {
+      organizationId: org.id,
+      businessName: 'Synthetic Client',
+      internalNotes: 'PRIVATE_NOTES',
+      contactEmail: 'private@example.test',
+    },
+  });
+  const secondClient = await db.client.create({
+    data: { organizationId: org.id, businessName: 'Synthetic Client' },
+  });
+  async function actor(
+    role: MembershipRole,
+    organizationId = org.id,
+    clientId: string | null = null,
+  ) {
+    const user = await db.user.create({
+      data: {
+        email: `${randomUUID()}@example.test`,
+        displayName: 'Synthetic Member',
+        passwordHash: 'SYNTHETIC_NOT_A_PASSWORD',
+      },
+    });
+    const member = await db.membership.create({
+      data: { userId: user.id, organizationId, role, clientId },
+    });
+    const grant = createSessionGrant(600);
+    const session = await db.session.create({
+      data: {
+        userId: user.id,
+        tokenHash: grant.tokenHash,
+        expiresAt: grant.expiresAt,
+      },
+    });
+    return { user, member, grant, auth: { id: session.id, userId: user.id } };
+  }
+  const owner = await actor('OWNER');
+  const staff = await actor('STAFF');
+  const contact = await actor('CLIENT', org.id, client.id);
+  const another = await actor('CLIENT', org.id, secondClient.id);
+  const outsider = await actor('OWNER', foreign.id);
+  const extra = await db.membership.create({
+    data: { userId: staff.user.id, organizationId: foreign.id, role: 'STAFF' },
+  });
+  return {
+    db,
+    org,
+    foreign,
+    client,
+    secondClient,
+    owner,
+    staff,
+    contact,
+    another,
+    outsider,
+    extra,
+    actor,
+  };
+}
+async function http(token: string) {
+  const agent = request.agent(app());
+  const cookie = `dcs_session=${token}`;
+  const boot = await agent.get('/api/v1/auth/csrf').set('Cookie', cookie);
+  const csrf = (boot.body as { csrfToken: string }).csrfToken;
+  return {
+    get: (path: string) => agent.get(path).set('Cookie', cookie),
+    post: (path: string, body: object = {}, key = 'synthetic-key') =>
+      agent
+        .post(path)
+        .set('Idempotency-Key', key)
+        .set('Cookie', cookie)
+        .set('Origin', opened.config.appOrigin)
+        .set('X-CSRF-Token', csrf)
+        .send(body),
+    patch: (path: string, body: object) =>
+      agent
+        .patch(path)
+        .set('Cookie', cookie)
+        .set('Origin', opened.config.appOrigin)
+        .set('X-CSRF-Token', csrf)
+        .send(body),
+    revoke: (path: string) =>
+      agent
+        .delete(path)
+        .set('Cookie', cookie)
+        .set('Origin', opened.config.appOrigin)
+        .set('X-CSRF-Token', csrf),
+  };
+}
+const path = (org: string) => `/api/v1/organizations/${org}/requests`;
+
+function requests() {
+  return createRequestService(opened.persistence.client);
+}
+async function setup() {
+  const f = await fixture();
+  const template = (
+    await service().create(f.owner.auth, f.org.id, {
+      name: 'Synthetic template',
+      items: [
+        { label: 'Bank', instructions: 'Synthetic first' },
+        { label: 'Receipts' },
+      ],
+    })
+  ).template;
+  const input = createRequestSchema.parse({
+    clientId: f.client.id,
+    templateId: template.id,
+    expectedTemplateRevision: template.revision,
+    title: 'Synthetic request',
+    periodLabel: 'December 2026',
+    dueDate: '2026-12-31',
+  });
+  const create = (key = 'synthetic-key', changes: object = {}) =>
+    requests().create(f.staff.auth, f.org.id, key, { ...input, ...changes });
+  return { ...f, template, input, create };
+}
+it('lists literal searches, scoped filters, stable bounded pages and authoritative progress', async () => {
+  const f = await setup();
+  const a = (
+    await f.create('a', { title: 'Literal %_\\', dueDate: '2020-01-01' })
+  ).request.id;
+  const b = (
+    await f.create('b', { clientId: f.secondClient.id, dueDate: '2020-01-01' })
+  ).request.id;
+  const c = (await f.create('c')).request.id;
+  const api = await http(f.staff.grant.token);
+  const base = path(f.org.id);
+  const list = await api.get(base);
+  expect(list.status).toBe(200);
+  expect(list.headers['cache-control']).toBe('no-store');
+  expect(list.body).toMatchObject({ total: 3, limit: 20, offset: 0 });
+  expect(list.body).toEqual((await api.get(base)).body);
+  const rows = (
+    list.body as { items: { id: string; overdue: boolean; progress: object }[] }
+  ).items;
+  expect(rows.map((r) => r.id)).toEqual([[a, b].sort(), c].flat());
+  expect(rows[0]).toMatchObject({
+    overdue: true,
+    progress: { approved: 0, total: 2 },
+  });
+  expect((await api.get(`${base}?limit=1&offset=1`)).body).toMatchObject({
+    items: [rows[1]],
+    total: 3,
+  });
+  expect(
+    (await api.get(`${base}?search=${encodeURIComponent('%_\\')}`)).body,
+  ).toMatchObject({ total: 1, items: [{ id: a }] });
+  expect(
+    (await api.get(`${base}?search=Synthetic%20Client`)).body,
+  ).toMatchObject({ total: 3 });
+  expect(
+    (await api.get(`${base}?clientId=${f.secondClient.id}`)).body,
+  ).toMatchObject({ total: 1, items: [{ id: b }] });
+  expect(
+    (
+      await api.get(
+        `${base}?dueFrom=2020-01-01T23:59:59.999Z&dueTo=2020-01-01T23:59:59.999Z`,
+      )
+    ).body,
+  ).toMatchObject({ total: 2 });
+  // Synthetic future-M4 state demonstrates persisted approval counts rather than a constant.
+  const item = await f.db.requestItem.findFirstOrThrow({
+    where: { requestId: a },
+  });
+  await f.db.requestItem.update({
+    where: { id: item.id },
+    data: { status: 'APPROVED' },
+  });
+  expect((await api.get(`${base}/${a}`)).body).toMatchObject({
+    request: { progress: { approved: 1, total: 2 } },
+  });
+  expect((await api.get(`${base}?search=Literal`)).body).toMatchObject({
+    items: [{ progress: { approved: 1, total: 2 } }],
+  });
+  for (const q of [
+    'limit=101',
+    'offset=-1',
+    'sort=title',
+    'status=bad',
+    'search=a&search=b',
+    'dueFrom=bad',
+  ])
+    expect((await api.get(`${base}?${q}`)).status).toBe(422);
+});
+it('returns immutable ordered snapshots, safe bounded activity, and real client summaries including archived clients', async () => {
+  const f = await setup();
+  const id = (await f.create('open', { dueDate: '2020-01-01' })).request.id;
+  const completedId = (await f.create('completed', { dueDate: '2020-01-01' }))
+    .request.id;
+  const cancelledId = (await f.create('cancelled', { dueDate: '2020-01-01' }))
+    .request.id;
+  await f.db.requestItem.updateMany({
+    where: { requestId: completedId },
+    data: { status: 'APPROVED' },
+  });
+  await f.db.request.update({
+    where: { id: completedId },
+    data: { state: 'COMPLETED', completedAt: new Date() },
+  });
+  await requests().cancel(f.owner.auth, f.org.id, cancelledId, {
+    expectedRevision: 1,
+    reason: 'Synthetic',
+  });
+  await requests().edit(f.staff.auth, f.org.id, id, {
+    expectedRevision: 1,
+    instructions: 'Updated',
+  });
+  await service().edit(f.owner.auth, f.org.id, f.template.id, {
+    expectedRevision: 1,
+    name: 'Changed',
+    items: [{ label: 'Changed' }],
+  });
+  await f.db.auditEvent.createMany({
+    data: [
+      {
+        organizationId: f.org.id,
+        entityType: 'REQUEST',
+        entityId: id,
+        actorType: 'SYSTEM',
+        action: 'owner.private',
+        metadata: { secret: 'PRIVATE' },
+      },
+      {
+        organizationId: f.foreign.id,
+        entityType: 'REQUEST',
+        entityId: id,
+        actorType: 'SYSTEM',
+        action: 'request.created',
+      },
+      {
+        organizationId: f.org.id,
+        entityType: 'CLIENT',
+        entityId: id,
+        actorType: 'SYSTEM',
+        action: 'request.created',
+      },
+    ],
+  });
+  const api = await http(f.staff.grant.token);
+  const url = `${path(f.org.id)}/${id}`;
+  const detail = await api.get(url);
+  expect(detail.body).toMatchObject({
+    request: {
+      title: 'Synthetic request',
+      instructions: 'Updated',
+      overdue: true,
+      items: [
+        { label: 'Bank', order: 0, status: 'MISSING' },
+        { label: 'Receipts', order: 1, status: 'MISSING' },
+      ],
+    },
+  });
+  expect(JSON.stringify(detail.body)).not.toContain('PRIVATE');
+  const activity = await api.get(`${url}/activity?limit=1`);
+  expect(activity.body).toMatchObject({
+    total: 2,
+    limit: 1,
+    items: [{ action: 'request.updated' }],
+  });
+  const event = (activity.body as { items: object[] }).items[0]!;
+  expect(Object.keys(event).sort()).toEqual(['action', 'id', 'occurredAt']);
+  expect((await api.get(`${url}/activity?offset=1`)).body).toMatchObject({
+    items: [{ action: 'request.created' }],
+  });
+  await createClientService(f.db).setArchived(
+    f.owner.auth,
+    f.org.id,
+    f.client.id,
+    true,
+  );
+  const summaryUrl = `/api/v1/organizations/${f.org.id}/clients/${f.client.id}/request-summary`;
+  expect((await api.get(summaryUrl)).body).toEqual({
+    open: 1,
+    completed: 1,
+    outstandingItems: 2,
+    overdue: 1,
+    earliestDueAt: '2020-01-01T23:59:59.999Z',
+    latestDueAt: '2020-01-01T23:59:59.999Z',
+    recurringRules: { available: false },
+  });
+  const terminal = await api.get(`${path(f.org.id)}?status=CANCELLED`);
+  expect(terminal.body).toMatchObject({
+    total: 1,
+    items: [{ id: cancelledId, overdue: false }],
+  });
+  expect(
+    (await api.get(`${path(f.org.id)}?status=COMPLETED`)).body,
+  ).toMatchObject({ total: 1, items: [{ overdue: false }] });
+  expect(
+    (await api.get(summaryUrl.replace(f.client.id, f.secondClient.id))).body,
+  ).toMatchObject({
+    open: 0,
+    completed: 0,
+    outstandingItems: 0,
+    earliestDueAt: null,
+    latestDueAt: null,
+  });
+});
+it('denies clients, foreign scopes, guessed IDs and freshly revoked authority on every read', async () => {
+  const f = await setup();
+  const id = (await f.create()).request.id;
+  const urls = [
+    path(f.org.id),
+    `${path(f.org.id)}/${id}`,
+    `${path(f.org.id)}/${id}/activity`,
+    `/api/v1/organizations/${f.org.id}/clients/${f.client.id}/request-summary`,
+  ];
+  const staff = await http(f.staff.grant.token);
+  for (const url of urls) {
+    expect((await request(app()).get(url)).status).toBe(401);
+    for (const actor of [f.contact, f.another, f.outsider]) {
+      expect((await (await http(actor.grant.token)).get(url)).status).toBe(
+        actor === f.outsider ? 404 : 403,
+      );
+    }
+    const foreign = await staff.get(url.replace(f.org.id, f.foreign.id));
+    if (url === urls[0])
+      expect(foreign.body).toMatchObject({ total: 0, items: [] });
+    else expect(foreign.status).toBe(404);
+    expect((await (await http(f.owner.grant.token)).get(url)).status).toBe(200);
+  }
+  for (const suffix of ['', '/activity'])
+    expect(
+      (await staff.get(`${path(f.org.id)}/${randomUUID()}${suffix}`)).status,
+    ).toBe(404);
+  expect(
+    (await staff.get(`${path(f.org.id)}?clientId=${randomUUID()}`)).status,
+  ).toBe(404);
+  await f.db.membership.update({
+    where: { id: f.staff.member.id },
+    data: { status: 'REVOKED' },
+  });
+  for (const url of urls) expect((await staff.get(url)).status).toBe(404);
+  await f.db.session.update({
+    where: { id: f.owner.auth.id },
+    data: { revokedAt: new Date() },
+  });
+  const owner = await http(f.owner.grant.token);
+  for (const url of urls) expect((await owner.get(url)).status).toBe(401);
+});
+it('isolates matching client names, request searches, aggregates and guessed IDs across two populated tenants', async () => {
+  const f = await setup();
+  const ownId = (await f.create()).request.id;
+  const ownItem = await f.db.requestItem.findFirstOrThrow({
+    where: { requestId: ownId },
+  });
+  await f.db.requestItem.update({
+    where: { id: ownItem.id },
+    data: { status: 'APPROVED' },
+  });
+  const foreignClient = await f.db.client.create({
+    data: { organizationId: f.foreign.id, businessName: 'Synthetic Client' },
+  });
+  const foreignTemplate = (
+    await service().create(f.outsider.auth, f.foreign.id, {
+      name: 'Synthetic foreign template',
+      items: [{ label: 'One' }, { label: 'Two' }, { label: 'Three' }],
+    })
+  ).template;
+  async function foreignRequest(key: string) {
+    return (
+      await requests().create(f.outsider.auth, f.foreign.id, key, {
+        ...f.input,
+        clientId: foreignClient.id,
+        templateId: foreignTemplate.id,
+        expectedTemplateRevision: foreignTemplate.revision,
+      })
+    ).request.id;
+  }
+  const foreignId = await foreignRequest('foreign-open');
+  const completedId = await foreignRequest('foreign-completed');
+  await f.db.requestItem.updateMany({
+    where: { requestId: completedId },
+    data: { status: 'APPROVED' },
+  });
+  await f.db.request.update({
+    where: { id: completedId },
+    data: { state: 'COMPLETED', completedAt: new Date() },
+  });
+  const api = await http(f.staff.grant.token); // Active staff membership in both tenants.
+  const foreignApi = await http(f.outsider.grant.token);
+  const ownList = await api.get(
+    `${path(f.org.id)}?search=Synthetic%20Client&clientId=${f.client.id}&status=OPEN`,
+  );
+  expect(ownList.status).toBe(200);
+  expect(ownList.body).toMatchObject({
+    total: 1,
+    items: [{ id: ownId, progress: { approved: 1, total: 2 } }],
+  });
+  const otherList = await foreignApi.get(
+    `${path(f.foreign.id)}?search=Synthetic%20Client&clientId=${foreignClient.id}&status=OPEN`,
+  );
+  expect(otherList.status).toBe(200);
+  expect(otherList.body).toMatchObject({
+    total: 1,
+    items: [{ id: foreignId, progress: { approved: 0, total: 3 } }],
+  });
+  expect(
+    (await api.get(`${path(f.org.id)}?search=Synthetic%20request`)).body,
+  ).toMatchObject({ total: 1 });
+  expect(
+    (await foreignApi.get(`${path(f.foreign.id)}?search=Synthetic%20request`))
+      .body,
+  ).toMatchObject({ total: 2 });
+  const overview = (org: string, client: string) =>
+    `/api/v1/organizations/${org}/clients/${client}/request-summary`;
+  expect((await api.get(overview(f.org.id, f.client.id))).body).toMatchObject({
+    open: 1,
+    completed: 0,
+    outstandingItems: 1,
+  });
+  expect(
+    (await foreignApi.get(overview(f.foreign.id, foreignClient.id))).body,
+  ).toMatchObject({ open: 1, completed: 1, outstandingItems: 3 });
+  for (const [org, client, requestId] of [
+    [f.org.id, foreignClient.id, foreignId],
+    [f.foreign.id, f.client.id, ownId],
+  ] as const) {
+    expect((await api.get(`${path(org)}?clientId=${client}`)).status).toBe(404);
+    expect((await api.get(overview(org, client))).status).toBe(404);
+    expect((await api.get(`${path(org)}/${requestId}`)).status).toBe(404);
+    expect((await api.get(`${path(org)}/${requestId}/activity`)).status).toBe(
+      404,
+    );
+  }
+  for (const field of ['dueFrom', 'dueTo']) {
+    for (const value of [
+      '0000-01-01T00:00:00Z',
+      '0001-01-01T00:00:00+01:00',
+      '9999-12-31T23:59:59-01:00',
+    ]) {
+      expect(
+        (
+          await api.get(
+            `${path(f.org.id)}?${field}=${encodeURIComponent(value)}`,
+          )
+        ).status,
+      ).toBe(422);
+    }
+  }
+  for (const url of [
+    `${path(f.org.id)}/${ownId}?limit=1`,
+    `${overview(f.org.id, f.client.id)}?limit=1`,
+    `${path(f.org.id)}/${ownId}/activity?status=OPEN`,
+  ])
+    expect((await api.get(url)).status).toBe(422);
+});
