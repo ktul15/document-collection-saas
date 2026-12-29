@@ -664,7 +664,7 @@ export async function withTestDatabase(action, signal) {
         VALUES('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','PASSWORD_RESET','account-upgrade',now()+interval '1 day',repeat('c',64),'SYNTHETIC_ENVELOPE');
     `);
     const snapshotSql = `SELECT to_jsonb(u) AS row FROM users u UNION ALL SELECT to_jsonb(o) FROM organizations o
-      UNION ALL SELECT to_jsonb(r) FROM password_reset_tokens r UNION ALL SELECT to_jsonb(n) - 'invitation_id' FROM notification_jobs n
+      UNION ALL SELECT to_jsonb(r) FROM password_reset_tokens r UNION ALL SELECT to_jsonb(n) - 'invitation_id' - 'request_id' - 'recipient_membership_id' FROM notification_jobs n
       UNION ALL SELECT to_jsonb(a) FROM account_notification_jobs a`;
     const beforeInvitations = JSON.stringify(
       (await client.query(snapshotSql)).rows,
@@ -762,23 +762,40 @@ export async function withTestDatabase(action, signal) {
     ]
       .map(
         (table) =>
-          `SELECT '${table}' AS name, jsonb_agg(to_jsonb(t) ORDER BY id) AS rows FROM ${table} t`,
+          `SELECT '${table}' AS name, jsonb_agg(${table === 'notification_jobs' ? "to_jsonb(t) - 'request_id' - 'recipient_membership_id'" : 'to_jsonb(t)'} ORDER BY id) AS rows FROM ${table} t`,
       )
       .join(' UNION ALL ');
     const beforeTemplates = JSON.stringify(
       (await client.query(m2SnapshotSql)).rows,
     );
-    await runProcess(
-      process.execPath,
-      [
-        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
-        'migrate',
-        'deploy',
-        '--config',
-        config,
-      ],
-      { cwd: root, env, signal: abort.signal },
-    );
+    // Stop at the pre-#54 schema so the next upgrade can preserve real M3 rows.
+    for (const migration of [
+      '202612280001_templates',
+      '202612280002_request_snapshots',
+    ]) {
+      await client.query(
+        readFileSync(
+          join(root, 'apps/api/prisma/migrations', migration, 'migration.sql'),
+          'utf8',
+        ),
+      );
+      await runProcess(
+        process.execPath,
+        [
+          join(
+            dirname(require.resolve('prisma/package.json')),
+            'build/index.js',
+          ),
+          'migrate',
+          'resolve',
+          '--applied',
+          migration,
+          '--config',
+          config,
+        ],
+        { cwd: root, env, signal: abort.signal },
+      );
+    }
     if (
       beforeTemplates !==
       JSON.stringify((await client.query(m2SnapshotSql)).rows)
@@ -793,11 +810,81 @@ export async function withTestDatabase(action, signal) {
       throw new ToolingError(
         'Template/request migrations unexpectedly backfilled data.',
       );
+    console.info(
+      'Populated M2 template/request upgrade passed without changing identities, clients or delivery jobs.',
+    );
+
+    await client.query(`
+      INSERT INTO templates(id,organization_id,name,revision)
+        VALUES('66666666-6666-4666-8666-666666666666','22222222-2222-4222-8222-222222222222','Synthetic Edited Template',2);
+      INSERT INTO template_items(organization_id,template_id,label,"order")
+        VALUES('22222222-2222-4222-8222-222222222222','66666666-6666-4666-8666-666666666666','Synthetic New Label',0);
+      INSERT INTO requests(id,organization_id,client_id,template_id,title,period_label,due_at,due_date_timezone,instructions,revision)
+        VALUES('77777777-7777-4777-8777-777777777777','22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333','66666666-6666-4666-8666-666666666666','Synthetic Existing Request','December 2026','2027-01-15T18:29:59.999Z','Asia/Kolkata','Synthetic Existing Instructions',3);
+      INSERT INTO request_items(organization_id,request_id,label,instructions,"order",status,revision)
+        VALUES('22222222-2222-4222-8222-222222222222','77777777-7777-4777-8777-777777777777','Synthetic Snapshot Label','Synthetic Snapshot Instructions',0,'REJECTED',2),
+              ('22222222-2222-4222-8222-222222222222','77777777-7777-4777-8777-777777777777','Synthetic Second Snapshot',NULL,1,'MISSING',1);
+      INSERT INTO idempotency_records(organization_id,operation,key,fingerprint,result_request_id,expires_at)
+        VALUES('22222222-2222-4222-8222-222222222222','request.create','synthetic-upgrade-receipt',repeat('f',64),'77777777-7777-4777-8777-777777777777',now()+interval '1 day');
+    `);
+    const pre54SnapshotSql =
+      m2SnapshotSql +
+      ' UNION ALL ' +
+      [
+        'templates',
+        'template_items',
+        'requests',
+        'request_items',
+        'idempotency_records',
+      ]
+        .map(
+          (table) =>
+            `SELECT '${table}' AS name, jsonb_agg(${table === 'idempotency_records' ? "to_jsonb(t) - 'notification_status'" : 'to_jsonb(t)'} ORDER BY id) AS rows FROM ${table} t`,
+        )
+        .join(' UNION ALL ');
+    const beforeNotifications = JSON.stringify(
+      (await client.query(pre54SnapshotSql)).rows,
+    );
+    await runProcess(
+      process.execPath,
+      [
+        join(dirname(require.resolve('prisma/package.json')), 'build/index.js'),
+        'migrate',
+        'deploy',
+        '--config',
+        config,
+      ],
+      { cwd: root, env, signal: abort.signal },
+    );
+    if (
+      beforeNotifications !==
+      JSON.stringify((await client.query(pre54SnapshotSql)).rows)
+    )
+      throw new ToolingError(
+        'New-request migration changed existing requests, snapshots, receipts or M2 data.',
+      );
+    const historicalReceipt = await client.query(
+      "SELECT notification_status FROM idempotency_records WHERE key='synthetic-upgrade-receipt'",
+    );
+    if (
+      historicalReceipt.rows.length !== 1 ||
+      historicalReceipt.rows[0].notification_status !== 'EMAIL_UNAVAILABLE'
+    )
+      throw new ToolingError(
+        'New-request migration did not preserve historical no-email receipt status.',
+      );
+    const legacyRequestRefs = await client.query(
+      'SELECT count(*)::int AS count FROM notification_jobs WHERE request_id IS NOT NULL OR recipient_membership_id IS NOT NULL',
+    );
+    if (legacyRequestRefs.rows[0].count !== 0)
+      throw new ToolingError(
+        'New-request migration changed legacy job references.',
+      );
     await client.query(
       'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
-      'Populated M2 template/request upgrade passed without changing identities, clients or delivery jobs.',
+      'Populated pre-#54 request/snapshot/receipt upgrade passed; historical notification status is EMAIL_UNAVAILABLE.',
     );
 
     if (abort.signal.aborted) throw new ToolingError('Test run interrupted.');

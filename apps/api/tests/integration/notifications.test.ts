@@ -28,7 +28,7 @@ import {
   queueSummary,
   recoverJobs,
   tenantJobStatus,
-  type EnqueueInput,
+  type TokenEnqueueInput as EnqueueInput,
   type EligibilityHandler,
 } from '../../src/modules/notifications/store.js';
 import {
@@ -62,6 +62,7 @@ const yes: EligibilityHandler = () => Promise.resolve(true);
 const handlers: HandlerRegistry = {
   'tenant:SYNTHETIC': yes,
   'account:PASSWORD_RESET': async (tx, job, payload) => {
+    if (!payload.token) return false;
     const source = await tx.passwordResetToken.findFirst({
       where: {
         id: job.sourceId,

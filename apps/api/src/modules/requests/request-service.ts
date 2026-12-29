@@ -1,3 +1,5 @@
+import type { EmailConfig } from '../../config/email.js';
+import { enqueueNewRequest } from './request-notifications.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../middleware/errors.js';
 import { resolveWorkspace } from '../../middleware/workspace-authorization.js';
@@ -38,7 +40,10 @@ import {
 
 import { withRequestRetry } from './request-transaction.js';
 
-export function createRequestService(db: PrismaClient) {
+export function createRequestService(
+  db: PrismaClient,
+  email: EmailConfig = { enabled: false },
+) {
   async function authorize(
     tx: Prisma.TransactionClient,
     auth: PresentedSession,
@@ -325,6 +330,14 @@ export function createRequestService(db: PrismaClient) {
           organization.timezone,
           template.items,
         );
+        const notificationStatus = await enqueueNewRequest(
+          tx,
+          email,
+          organizationId,
+          created.id,
+          input.clientId,
+          now,
+        );
         await writeAuditEvents(tx, [
           {
             organizationId,
@@ -343,10 +356,11 @@ export function createRequestService(db: PrismaClient) {
             key,
             fingerprint,
             resultRequestId: created.id,
+            notificationStatus,
             expiresAt: new Date(now.getTime() + idempotencyWindowMs),
           },
         });
-        return creationReceipt(created.id);
+        return creationReceipt(created.id, notificationStatus);
       });
     },
   };

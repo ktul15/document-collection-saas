@@ -25,7 +25,14 @@ export const payloadSchema = z
     token: z.string().regex(/^[A-Za-z0-9_-]{32,256}$/),
   })
   .strict();
-export type MailPayload = z.infer<typeof payloadSchema>;
+export const requestPayloadSchema = payloadSchema
+  .omit({ token: true })
+  .strict();
+export type TokenPayload = z.infer<typeof payloadSchema>;
+export type MailPayload =
+  TokenPayload | (z.infer<typeof requestPayloadSchema> & { token?: never });
+export const eventPayloadSchema = (eventType: string) =>
+  eventType === 'NEW_REQUEST' ? requestPayloadSchema : payloadSchema;
 const envelopeSchema = z
   .object({
     v: z.literal(1),
@@ -39,8 +46,9 @@ export function encryptPayload(
   config: EnabledEmail,
   context: string,
   input: MailPayload,
+  eventType = 'INVITATION',
 ): string {
-  const result = payloadSchema.safeParse(input);
+  const result = eventPayloadSchema(eventType).safeParse(input);
   if (!result.success) throw new DeliveryError('PAYLOAD_INVALID');
   const key = config.keys[config.keyId];
   if (!key) throw new DeliveryError('PAYLOAD_INVALID');
@@ -63,6 +71,18 @@ export function decryptPayload(
   config: EnabledEmail,
   context: string,
   payload: string,
+): TokenPayload;
+export function decryptPayload(
+  config: EnabledEmail,
+  context: string,
+  payload: string,
+  eventType: string,
+): MailPayload;
+export function decryptPayload(
+  config: EnabledEmail,
+  context: string,
+  payload: string,
+  eventType = 'INVITATION',
 ): MailPayload {
   try {
     if (Buffer.byteLength(payload) > 4096) throw new Error();
@@ -80,7 +100,9 @@ export function decryptPayload(
       decipher.update(Buffer.from(e.data, 'hex')),
       decipher.final(),
     ]);
-    return payloadSchema.parse(JSON.parse(data.toString('utf8')));
+    return eventPayloadSchema(eventType).parse(
+      JSON.parse(data.toString('utf8')),
+    );
   } catch (error) {
     if (error instanceof ConfigurationError) throw error;
     throw new DeliveryError('PAYLOAD_INVALID');

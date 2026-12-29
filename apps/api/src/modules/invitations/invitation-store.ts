@@ -28,6 +28,7 @@ export const invitationDeliveryEligible: EligibilityHandler = async (
   job,
   payload,
 ) => {
+  if (!payload.token) return false;
   const candidate = await tx.user.findUnique({
     where: { email: payload.recipient },
     select: { id: true },

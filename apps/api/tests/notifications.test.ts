@@ -229,3 +229,31 @@ it.each(['deadline', 'abort', 'close'] as const)(
     }
   },
 );
+
+it('validates bounded event-specific request payloads without bearers or extra fields', () => {
+  const config = email();
+  const input = { recipient: 'synthetic@example.test' };
+  const encrypted = encryptPayload(
+    config,
+    'request-context',
+    input,
+    'NEW_REQUEST',
+  );
+  expect(
+    decryptPayload(config, 'request-context', encrypted, 'NEW_REQUEST'),
+  ).toEqual(input);
+  expect(encrypted).not.toContain(input.recipient);
+  expect(() => decryptPayload(config, 'request-context', encrypted)).toThrow(
+    'PAYLOAD_INVALID',
+  );
+  for (const invalid of [
+    payload,
+    { ...input, notes: 'private' },
+    { recipient: 'x'.repeat(321) },
+    { recipient: 'a@example.test\r\nBcc:b@example.test' },
+  ]) {
+    expect(() =>
+      encryptPayload(config, 'request-context', invalid, 'NEW_REQUEST'),
+    ).toThrow('PAYLOAD_INVALID');
+  }
+});

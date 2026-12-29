@@ -69,7 +69,7 @@ export async function startApi() {
         organizations: createOrganizationService(database.client),
         clients: createClientService(database.client),
         templates: createTemplateService(database.client),
-        requests: createRequestService(database.client),
+        requests: createRequestService(database.client, config.email),
         invitations: createInvitationService(
           database.client,
           config,

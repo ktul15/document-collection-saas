@@ -216,7 +216,10 @@ it('creates a stable safe receipt, snapshots all ordered definitions and replays
   expect(first.status).toBe(201);
   expect(first.headers['cache-control']).toBe('no-store');
   const result = first.body as { request: { id: string } };
-  expect(Object.keys(result)).toEqual(['request']);
+  expect(Object.keys(result)).toEqual(['request', 'notification']);
+  expect(first.body).toMatchObject({
+    notification: { status: 'EMAIL_UNAVAILABLE' },
+  });
   expect(Object.keys(result.request)).toEqual(['id']);
   expect(typeof result.request.id).toBe('string');
   const stored = await f.db.request.findUniqueOrThrow({

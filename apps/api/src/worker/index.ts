@@ -1,3 +1,4 @@
+import { requestDeliveryEligible } from '../modules/requests/request-notifications.js';
 import { createIdempotencyCleanup } from '../modules/requests/idempotency-cleanup.js';
 import { resetDeliveryEligible } from '../modules/auth/password-reset-store.js';
 import { invitationDeliveryEligible } from '../modules/invitations/invitation-store.js';
@@ -17,6 +18,7 @@ export async function startWorker(
   handlers: HandlerRegistry = {
     'account:PASSWORD_RESET': resetDeliveryEligible,
     'tenant:INVITATION': invitationDeliveryEligible,
+    'tenant:NEW_REQUEST': requestDeliveryEligible,
   },
 ) {
   const logger = createLogger('worker');

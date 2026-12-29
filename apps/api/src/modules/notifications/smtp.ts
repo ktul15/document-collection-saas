@@ -15,6 +15,25 @@ export function createSmtpTransport(
   return {
     async send(job, payload, signal) {
       if (closed || signal.aborted) throw new DeliveryError('SMTP_TEMPORARY');
+      const isRequest = job.eventType === 'NEW_REQUEST';
+      const route = isRequest
+        ? '/workspace'
+        : job.eventType === 'PASSWORD_RESET'
+          ? '/password-reset/confirm'
+          : '/invitations/accept';
+      const link = new URL(route, appOrigin);
+      // Fragment avoids ordinary HTTP access logs; future acceptance UIs consume it.
+      if (!isRequest) {
+        if (!payload.token) throw new DeliveryError('PAYLOAD_INVALID');
+        link.hash = new URLSearchParams({ token: payload.token }).toString();
+      }
+      const subject = isRequest
+        ? 'A document request is available'
+        : job.eventType === 'PASSWORD_RESET'
+          ? 'Reset your password'
+          : job.eventType === 'SYNTHETIC'
+            ? 'Synthetic delivery test'
+            : 'Workspace invitation';
       // A dedicated single-message pool supports forced cancellation of active sends.
       const smtp = nodemailer.createTransport({
         host: config.host,
@@ -45,25 +64,14 @@ export function createSmtpTransport(
         signal.addEventListener('abort', abort, { once: true });
         timer = setTimeout(abort, config.sendTimeoutMs);
       });
-      const route =
-        job.eventType === 'PASSWORD_RESET'
-          ? '/password-reset/confirm'
-          : '/invitations/accept';
-      const link = new URL(route, appOrigin);
-      // Fragment avoids ordinary HTTP access logs; future acceptance UIs consume it.
-      link.hash = new URLSearchParams({ token: payload.token }).toString();
-      const subject =
-        job.eventType === 'PASSWORD_RESET'
-          ? 'Reset your password'
-          : job.eventType === 'SYNTHETIC'
-            ? 'Synthetic delivery test'
-            : 'Workspace invitation';
       try {
         const send = smtp.sendMail({
           from: config.from,
           to: payload.recipient,
           subject,
-          text: `${subject}\n\n${link.href}\n\nThis link expires. If you did not expect this message, ignore it.`,
+          text: isRequest
+            ? `${subject}\n\nSign in to your workspace to view available requests.\n\n${link.href}`
+            : `${subject}\n\n${link.href}\n\nThis link expires. If you did not expect this message, ignore it.`,
           messageId: `<${job.id}@document-collection.invalid>`,
         });
         const info = await Promise.race([send, interrupted]);

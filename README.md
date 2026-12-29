@@ -66,7 +66,7 @@ Issue #49 adds owner/staff template list/search, creation, revision-checked edit
 
 ## Manual request creation API
 
-Issue #51 adds owner/staff `POST /api/v1/organizations/:orgId/requests` with required `Idempotency-Key` and preview template revision, atomic ordered snapshots/audit, organization-timezone due dates and 24-hour retry receipts. See the [API contract](docs/api.md#manual-request-creation--issue-51). The existing worker performs bounded expired-key cleanup even with SMTP disabled; see [maintenance](docs/development/request-maintenance.md). No new dependencies, migrations or environment settings beyond #50 are required. Request screens and new-request notification enqueueing follow in later M3 issues.
+Issue #51 adds owner/staff `POST /api/v1/organizations/:orgId/requests` with required `Idempotency-Key` and preview template revision, atomic ordered snapshots/audit, organization-timezone due dates and 24-hour retry receipts. See the [API contract](docs/api.md#manual-request-creation--issue-51). The existing worker performs bounded expired-key cleanup even with SMTP disabled; see [maintenance](docs/development/request-maintenance.md). No new dependencies, migrations or environment settings beyond #50 are required. Request screens follow in later M3 issues. Issue #54 adds notification enqueueing below.
 
 ## Request updates and cancellation API
 
@@ -75,6 +75,10 @@ Issue #52 adds revision-checked owner/staff OPEN-request due-date/instruction ed
 ## Staff request query API
 
 Issue #53 adds scoped owner/staff request lists, snapshot detail, bounded safe request activity and `/clients/:clientId/request-summary` counts/due dates. Lists support literal search, status/client/inclusive due-time filters and bounded pagination. Progress uses persisted item states; recurring overview remains unavailable until M5 and client portal reads arrive in M4. See the [query contract](docs/api.md#staff-request-queries-and-client-summary--issue-53). No migration, dependency, service or environment change is required.
+
+## New-request notifications
+
+Issue #54 atomically queues generic request-available mail for active client members using the existing durable worker. Request creation returns `notification.status` (`QUEUED`, `NO_RECIPIENT`, or `EMAIL_UNAVAILABLE`); retries preserve the original receipt and do not duplicate jobs. Mail links to the authenticated `/workspace` landing; the full client request portal remains M4. Deploy `202612290001_new_request_notifications` explicitly before starting the updated API/worker. No new dependency, environment variable or service is required. See the [API contract](docs/api.md#new-request-notifications--issue-54) and [email guide](docs/development/email.md).
 
 ## Synthetic M2 demo
 

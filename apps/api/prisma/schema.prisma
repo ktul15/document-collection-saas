@@ -88,6 +88,9 @@ model Membership {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user           User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  notifications NotificationJob[]
+
+  @@unique([organizationId, id], map: "memberships_organization_id_key")
   @@unique([organizationId, userId], map: "memberships_organization_user_key")
   @@index([organizationId, clientId], map: "memberships_organization_client_idx")
   @@index([userId, status], map: "memberships_user_status_idx")
@@ -166,27 +169,31 @@ model PasswordResetToken {
 }
 
 model NotificationJob {
-  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  eventType       String       @map("event_type") @db.VarChar(40)
-  logicalEventKey String       @map("logical_event_key") @db.VarChar(160)
-  state           String       @default("PENDING") @db.VarChar(16)
-  scheduledAt     DateTime     @default(now()) @map("scheduled_at") @db.Timestamptz(3)
-  attempts        Int          @default(0)
-  maxAttempts     Int          @default(5) @map("max_attempts")
-  expiresAt       DateTime     @map("expires_at") @db.Timestamptz(3)
-  leaseExpiresAt  DateTime?    @map("lease_expires_at") @db.Timestamptz(3)
-  claimToken      String?      @map("claim_token") @db.Uuid
-  contentHash     String       @map("content_hash") @db.Char(64)
-  payload         String?      @db.Text
-  lastErrorCode   String?      @map("last_error_code") @db.VarChar(40)
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  finishedAt      DateTime?    @map("finished_at") @db.Timestamptz(3)
-  organizationId  String       @map("organization_id") @db.Uuid
-  sourceId        String       @map("source_id") @db.Uuid
-  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  invitationId    String?      @map("invitation_id") @db.Uuid
-  invitation      Invitation?  @relation(fields: [organizationId, invitationId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "notification_jobs_invitation_fkey")
+  id                    String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType             String       @map("event_type") @db.VarChar(40)
+  logicalEventKey       String       @map("logical_event_key") @db.VarChar(160)
+  state                 String       @default("PENDING") @db.VarChar(16)
+  scheduledAt           DateTime     @default(now()) @map("scheduled_at") @db.Timestamptz(3)
+  attempts              Int          @default(0)
+  maxAttempts           Int          @default(5) @map("max_attempts")
+  expiresAt             DateTime     @map("expires_at") @db.Timestamptz(3)
+  leaseExpiresAt        DateTime?    @map("lease_expires_at") @db.Timestamptz(3)
+  claimToken            String?      @map("claim_token") @db.Uuid
+  contentHash           String       @map("content_hash") @db.Char(64)
+  payload               String?      @db.Text
+  lastErrorCode         String?      @map("last_error_code") @db.VarChar(40)
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  finishedAt            DateTime?    @map("finished_at") @db.Timestamptz(3)
+  organizationId        String       @map("organization_id") @db.Uuid
+  sourceId              String       @map("source_id") @db.Uuid
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestId             String?      @map("request_id") @db.Uuid
+  recipientMembershipId String?      @map("recipient_membership_id") @db.Uuid
+  request               Request?     @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "notification_jobs_request_fkey")
+  recipientMembership   Membership?  @relation(fields: [organizationId, recipientMembershipId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "notification_jobs_recipient_fkey")
+  invitationId          String?      @map("invitation_id") @db.Uuid
+  invitation            Invitation?  @relation(fields: [organizationId, invitationId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "notification_jobs_invitation_fkey")
 
   @@unique([organizationId, logicalEventKey])
   @@index([organizationId, state, createdAt, id])
@@ -313,6 +320,7 @@ model Request {
   template           Template?           @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "requests_organization_template_fkey")
   items              RequestItem[]
   idempotencyRecords IdempotencyRecord[]
+  notifications      NotificationJob[]
 
   @@unique([organizationId, id], map: "requests_organization_id_key")
   @@index([organizationId, state, dueAt, id], map: "requests_organization_state_due_id_idx")
@@ -341,16 +349,17 @@ model RequestItem {
 }
 
 model IdempotencyRecord {
-  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organizationId  String       @map("organization_id") @db.Uuid
-  operation       String       @db.VarChar(80)
-  key             String       @db.VarChar(160)
-  fingerprint     String       @db.Char(64)
-  resultRequestId String       @map("result_request_id") @db.Uuid
-  expiresAt       DateTime     @map("expires_at") @db.Timestamptz(3)
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  resultRequest   Request      @relation(fields: [organizationId, resultRequestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "idempotency_records_organization_result_fkey")
+  id                 String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String       @map("organization_id") @db.Uuid
+  operation          String       @db.VarChar(80)
+  key                String       @db.VarChar(160)
+  fingerprint        String       @db.Char(64)
+  notificationStatus String       @default("EMAIL_UNAVAILABLE") @map("notification_status") @db.VarChar(24)
+  resultRequestId    String       @map("result_request_id") @db.Uuid
+  expiresAt          DateTime     @map("expires_at") @db.Timestamptz(3)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resultRequest      Request      @relation(fields: [organizationId, resultRequestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "idempotency_records_organization_result_fkey")
 
   @@unique([organizationId, operation, key], map: "idempotency_records_organization_operation_key")
   @@index([expiresAt, id], map: "idempotency_records_expiry_id_idx")

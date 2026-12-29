@@ -1,11 +1,21 @@
+import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { HttpError } from '../../middleware/errors.js';
 import type { CreateRequestInput } from './request-schema.js';
 
 export const manualRequestOperation = 'request.create';
 export const idempotencyWindowMs = 24 * 60 * 60 * 1000;
-export function creationReceipt(id: string) {
-  return { request: { id } };
+const notificationStatusSchema = z.enum([
+  'QUEUED',
+  'NO_RECIPIENT',
+  'EMAIL_UNAVAILABLE',
+]);
+export type NotificationStatus = z.infer<typeof notificationStatusSchema>;
+export function creationReceipt(id: string, status: string) {
+  return {
+    request: { id },
+    notification: { status: notificationStatusSchema.parse(status) },
+  };
 }
 export async function idempotencyResult(
   tx: Prisma.TransactionClient,
@@ -35,7 +45,7 @@ export async function idempotencyResult(
   }
   if (prior.fingerprint !== fingerprint)
     throw new HttpError('IDEMPOTENCY_CONFLICT');
-  return creationReceipt(prior.resultRequestId);
+  return creationReceipt(prior.resultRequestId, prior.notificationStatus);
 }
 export async function requestDeadline(
   tx: Prisma.TransactionClient,

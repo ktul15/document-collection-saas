@@ -17,7 +17,10 @@ import {
 import type { MailTransport } from './smtp.js';
 export type HandlerRegistry = Partial<
   Record<
-    'tenant:INVITATION' | 'tenant:SYNTHETIC' | 'account:PASSWORD_RESET',
+    | 'tenant:INVITATION'
+    | 'tenant:NEW_REQUEST'
+    | 'tenant:SYNTHETIC'
+    | 'account:PASSWORD_RESET',
     EligibilityHandler
   >
 >;
@@ -29,6 +32,7 @@ function handlerFor(
     return job.eventType === 'PASSWORD_RESET'
       ? registry['account:PASSWORD_RESET']
       : undefined;
+  if (job.eventType === 'NEW_REQUEST') return registry['tenant:NEW_REQUEST'];
   if (job.eventType === 'INVITATION') return registry['tenant:INVITATION'];
   if (job.eventType === 'SYNTHETIC') return registry['tenant:SYNTHETIC'];
 }
@@ -71,7 +75,12 @@ export function createDeliveryRunner(
         const claimed = await claimJob(tx, lane, config);
         if (claimed && handlerFor(handlers, claimed)) {
           try {
-            decryptPayload(config, jobContext(claimed), claimed.payload ?? '');
+            decryptPayload(
+              config,
+              jobContext(claimed),
+              claimed.payload ?? '',
+              claimed.eventType,
+            );
           } catch (error) {
             // A producer may commit a new-key job after the preflight check.
             // Roll back this claim so a configuration mismatch consumes no attempt.
@@ -89,6 +98,7 @@ export function createDeliveryRunner(
           config,
           jobContext(job),
           job.payload ?? '',
+          job.eventType,
         );
         const eligible = await database.client.$transaction(async (tx) => {
           if (!(await ownsClaim(tx, job))) return false;

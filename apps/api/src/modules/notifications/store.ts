@@ -7,6 +7,7 @@ import {
   DeliveryError,
   encryptPayload,
   payloadSchema,
+  requestPayloadSchema,
   type MailPayload,
 } from './payload.js';
 
@@ -26,6 +27,7 @@ export type Job = {
   leaseExpiresAt: Date | null;
   payload: string | null;
   contentHash: string;
+  recipientMembershipId?: string | null;
 };
 // Identifiers come exclusively from this closed server-side lane mapping.
 const table = (lane: Lane) =>
@@ -37,11 +39,26 @@ const scopeColumn = (lane: Lane) =>
 const sourceColumn = (lane: Lane) =>
   Prisma.raw(lane === 'tenant' ? 'source_id' : 'reset_token_id');
 const projection = (lane: Lane) =>
-  Prisma.sql`id, event_type AS "eventType", logical_event_key AS "logicalEventKey", ${scopeColumn(lane)} AS "scopeId", ${sourceColumn(lane)} AS "sourceId", state, attempts, max_attempts AS "maxAttempts", expires_at AS "expiresAt", claim_token AS "claimToken", lease_expires_at AS "leaseExpiresAt", payload, content_hash AS "contentHash"`;
+  Prisma.sql`id, event_type AS "eventType", logical_event_key AS "logicalEventKey", ${scopeColumn(lane)} AS "scopeId", ${sourceColumn(lane)} AS "sourceId", state, attempts, max_attempts AS "maxAttempts", expires_at AS "expiresAt", claim_token AS "claimToken", lease_expires_at AS "leaseExpiresAt", payload, content_hash AS "contentHash"${lane === 'tenant' ? Prisma.sql`, recipient_membership_id AS "recipientMembershipId"` : Prisma.empty}`;
 export const jobContext = (
-  job: Pick<Job, 'lane' | 'id' | 'eventType' | 'scopeId' | 'sourceId'>,
+  job: Pick<
+    Job,
+    | 'lane'
+    | 'id'
+    | 'eventType'
+    | 'scopeId'
+    | 'sourceId'
+    | 'recipientMembershipId'
+  >,
 ) =>
-  JSON.stringify([job.lane, job.id, job.eventType, job.scopeId, job.sourceId]);
+  JSON.stringify([
+    job.lane,
+    job.id,
+    job.eventType,
+    job.scopeId,
+    job.sourceId,
+    ...(job.eventType === 'NEW_REQUEST' ? [job.recipientMembershipId] : []),
+  ]);
 const enqueueSchema = z
   .object({
     scopeId: z.uuid(),
@@ -50,9 +67,17 @@ const enqueueSchema = z
     logicalEventKey: z.string().trim().min(1).max(160),
     expiresAt: z.date(),
     payload: payloadSchema,
+    recipientMembershipId: z.null().optional(),
   })
   .strict();
-export type EnqueueInput = z.infer<typeof enqueueSchema>;
+const requestEnqueueSchema = enqueueSchema.extend({
+  eventType: z.literal('NEW_REQUEST'),
+  payload: requestPayloadSchema,
+  recipientMembershipId: z.uuid(),
+});
+const eventEnqueueSchema = z.union([enqueueSchema, requestEnqueueSchema]);
+export type TokenEnqueueInput = z.infer<typeof enqueueSchema>;
+export type EnqueueInput = z.infer<typeof eventEnqueueSchema>;
 async function enqueue(
   tx: Prisma.TransactionClient,
   config: EmailConfig,
@@ -60,7 +85,7 @@ async function enqueue(
   input: EnqueueInput,
 ) {
   if (!config.enabled) throw new DeliveryError('EMAIL_UNAVAILABLE');
-  const parsed = enqueueSchema.safeParse(input);
+  const parsed = eventEnqueueSchema.safeParse(input);
   if (!parsed.success) throw new DeliveryError('PAYLOAD_INVALID');
   const v = parsed.data;
   if (
@@ -75,8 +100,14 @@ async function enqueue(
     eventType: v.eventType,
     scopeId: v.scopeId,
     sourceId: v.sourceId,
+    recipientMembershipId: v.recipientMembershipId ?? null,
   };
-  const payload = encryptPayload(config, jobContext(context), v.payload);
+  const payload = encryptPayload(
+    config,
+    jobContext(context),
+    v.payload,
+    v.eventType,
+  );
   const contentHash = createHash('sha256')
     .update(
       JSON.stringify([
@@ -85,14 +116,14 @@ async function enqueue(
         v.sourceId,
         v.expiresAt.toISOString(),
         v.payload.recipient,
-        v.payload.token,
+        'token' in v.payload ? v.payload.token : v.recipientMembershipId,
       ]),
     )
     .digest('hex');
   const rows = await tx.$queryRaw<
     Job[]
-  >(Prisma.sql`INSERT INTO ${table(lane)} (id,${scopeColumn(lane)},${sourceColumn(lane)},${lane === 'tenant' ? Prisma.raw('invitation_id,') : Prisma.empty}event_type,logical_event_key,expires_at,max_attempts,payload,content_hash)
-    VALUES (${id}::uuid,${v.scopeId}::uuid,${v.sourceId}::uuid,${lane === 'tenant' ? Prisma.sql`${v.eventType === 'INVITATION' ? v.sourceId : null}::uuid,` : Prisma.empty}${v.eventType},${v.logicalEventKey},${v.expiresAt.toISOString()}::timestamptz,${config.maxAttempts},${payload},${contentHash})
+  >(Prisma.sql`INSERT INTO ${table(lane)} (id,${scopeColumn(lane)},${sourceColumn(lane)},${lane === 'tenant' ? Prisma.raw('invitation_id,request_id,recipient_membership_id,') : Prisma.empty}event_type,logical_event_key,expires_at,max_attempts,payload,content_hash)
+    VALUES (${id}::uuid,${v.scopeId}::uuid,${v.sourceId}::uuid,${lane === 'tenant' ? Prisma.sql`${v.eventType === 'INVITATION' ? v.sourceId : null}::uuid,${v.eventType === 'NEW_REQUEST' ? v.sourceId : null}::uuid,${v.recipientMembershipId ?? null}::uuid,` : Prisma.empty}${v.eventType},${v.logicalEventKey},${v.expiresAt.toISOString()}::timestamptz,${config.maxAttempts},${payload},${contentHash})
     ON CONFLICT DO NOTHING RETURNING ${projection(lane)}`);
   if (rows[0]) return rows[0].id;
   const existing = await tx.$queryRaw<Job[]>(
@@ -124,7 +155,7 @@ export async function claimJob(
     ORDER BY scheduled_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
     UPDATE ${table(lane)} j SET state='PROCESSING', attempts=j.attempts+1, claim_token=${token}::uuid,
     lease_expires_at=clock_timestamp()+${config.leaseMs}*interval '1 millisecond', updated_at=clock_timestamp()
-    FROM due WHERE j.id=due.id RETURNING ${Prisma.raw('j.id')}, j.event_type AS "eventType",j.logical_event_key AS "logicalEventKey",j.${scopeColumn(lane)} AS "scopeId",j.${sourceColumn(lane)} AS "sourceId",j.state,j.attempts,j.max_attempts AS "maxAttempts",j.expires_at AS "expiresAt",j.claim_token AS "claimToken",j.lease_expires_at AS "leaseExpiresAt",j.payload,j.content_hash AS "contentHash"`);
+    FROM due WHERE j.id=due.id RETURNING ${Prisma.raw('j.id')}, j.event_type AS "eventType",j.logical_event_key AS "logicalEventKey",j.${scopeColumn(lane)} AS "scopeId",j.${sourceColumn(lane)} AS "sourceId",j.state,j.attempts,j.max_attempts AS "maxAttempts",j.expires_at AS "expiresAt",j.claim_token AS "claimToken",j.lease_expires_at AS "leaseExpiresAt",j.payload,j.content_hash AS "contentHash"${lane === 'tenant' ? Prisma.sql`, j.recipient_membership_id AS "recipientMembershipId"` : Prisma.empty}`);
   return rows[0] ? { ...rows[0], lane } : undefined;
 }
 export async function ownsClaim(tx: Prisma.TransactionClient, job: Job) {

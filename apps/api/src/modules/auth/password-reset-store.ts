@@ -7,6 +7,7 @@ export const resetDeliveryEligible: EligibilityHandler = async (
   job,
   payload,
 ) => {
+  if (!payload.token) return false;
   await lockUser(tx, job.scopeId);
   return (
     (await tx.passwordResetToken.count({

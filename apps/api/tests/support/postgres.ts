@@ -56,12 +56,12 @@ export async function clearTestData(
   )
     throw new Error('Refusing cleanup outside the test database.');
   await persistence.client.$transaction([
+    persistence.client.notificationJob.deleteMany(),
     persistence.client.idempotencyRecord.deleteMany(),
     persistence.client.requestItem.deleteMany(),
     persistence.client.request.deleteMany(),
     persistence.client.templateItem.deleteMany(),
     persistence.client.template.deleteMany(),
-    persistence.client.notificationJob.deleteMany(),
     persistence.client.accountNotificationJob.deleteMany(),
     persistence.client.passwordResetToken.deleteMany(),
     persistence.client.invitation.deleteMany(),
