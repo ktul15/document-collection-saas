@@ -62,7 +62,13 @@ Use synthetic owner/organization details and `example.test` addresses for local 
 
 ## Template API
 
-Issue #49 adds owner/staff template list/search, creation, revision-checked edits with atomic ordered item replacement, and archival. Archived definitions remain readable; template UI and request creation follow in later M3 issues. See the [template API contract](docs/api.md#template-management--issue-49). No new environment settings, services or migrations beyond #48 are required.
+Issue #49 adds owner/staff template list/search, creation, revision-checked edits with atomic ordered item replacement, and archival. Archived definitions remain readable. Issue #55 connects the owner/staff template screens described below. See the [template API contract](docs/api.md#template-management--issue-49). No new environment settings, services or migrations beyond #48 are required.
+
+## Template screens
+
+At `/workspace`, owners and staff can navigate to Templates, search active/archived/all definitions with bounded 20-item pages, create/edit names and descriptions, and add/remove/reorder required documents with per-item instructions. Move up/down buttons support keyboard operation. Fields validate the API limits and unique, nonempty labels. Archived definitions are read-only; confirmed archival prevents future request selection and preserves existing snapshots. Recurring rules remain M5.
+
+Edits retain their original revision. A stale edit shows conflict feedback and keeps unsaved values until you explicitly discard changes and refresh the saved definition. Drafts and pending locks live only in page memory, remain hidden during authority checks, and clear on lost/changed account, workspace, membership or role. Server denials refresh authority; client contacts receive no template controls. No new migration, dependency, environment setting or service is required. See [issue #55 validation](docs/planning/m3/validation-issue-55.md).
 
 ## Manual request creation API
 

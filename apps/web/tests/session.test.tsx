@@ -41,7 +41,7 @@ function setup(
     path = path.split('#')[0]!;
   }
   const fetcher = vi.fn((url: string, init?: RequestInit) => {
-    if (url.includes('/clients?'))
+    if (url.includes('/clients?') || url.includes('/templates?'))
       return Promise.resolve(
         json({ items: [], total: 0, limit: 20, offset: 0 }),
       );

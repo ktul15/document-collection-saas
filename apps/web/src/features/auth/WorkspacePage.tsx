@@ -1,3 +1,5 @@
+import { emptyTemplateDraft } from '../templates/template-draft';
+import { TemplatesPanel } from '../templates/TemplatesPanel';
 import { emptyAuditNavigation } from '../workspace/audit-navigation';
 import { AuditPanel } from '../workspace/AuditPanel';
 import { useEffect, useRef, useState } from 'react';
@@ -31,6 +33,7 @@ export function WorkspacePage() {
     draft: emptyClientDraft(),
     team: emptyTeamDraft(),
     audit: emptyAuditNavigation(),
+    templates: emptyTemplateDraft(),
   }));
   const [failure, setFailure] = useState('');
   const notice = useRef<HTMLDivElement>(null);
@@ -62,6 +65,7 @@ export function WorkspacePage() {
                   draft: emptyClientDraft(),
                   team: emptyTeamDraft(),
                   audit: emptyAuditNavigation(),
+                  templates: emptyTemplateDraft(),
                 }
               : current,
           );
@@ -97,6 +101,7 @@ export function WorkspacePage() {
       draft: emptyClientDraft(),
       team: emptyTeamDraft(),
       audit: emptyAuditNavigation(),
+      templates: emptyTemplateDraft(),
     });
   }
   const workspace = access.data;
@@ -228,9 +233,32 @@ export function WorkspacePage() {
                     <p>
                       {workspace.membership.role === 'CLIENT'
                         ? 'Your account is connected to this firm. Requests and uploads will be available in a later milestone.'
-                        : 'Your workspace access is active. Document workflows will be available in later issues.'}
+                        : 'Your workspace access is active. Manage reusable document templates below.'}
                     </p>
                   </div>
+                  {workspace.membership.role !== 'CLIENT' && (
+                    <>
+                      <nav aria-label="Document management">
+                        <a href="#templates-heading">Templates</a>
+                      </nav>
+                      <TemplatesPanel
+                        key={`templates:${clientScope}:${clientState.generation}`}
+                        organizationId={target}
+                        draft={clientState.templates}
+                        updateDraft={(update) =>
+                          setClientState((current) =>
+                            current.scope === clientScope &&
+                            current.generation === clientState.generation
+                              ? {
+                                  ...current,
+                                  templates: update(current.templates),
+                                }
+                              : current,
+                          )
+                        }
+                      />
+                    </>
+                  )}
                   {workspace.membership.role === 'OWNER' && (
                     <TeamPanel
                       key={`team:${clientScope}:${clientState.generation}`}
