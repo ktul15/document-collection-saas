@@ -101,3 +101,30 @@ export async function insertRequest(
   });
   return created;
 }
+
+// Future upload/review writers must use User -> Organization -> Request -> Item
+// and read state/revisions only after acquiring the request lock.
+export const requestMutationSelect = {
+  id: true,
+  state: true,
+  revision: true,
+  dueAt: true,
+  dueDateTimezone: true,
+  instructions: true,
+  cancelledAt: true,
+  cancellationReason: true,
+  completedAt: true,
+} satisfies Prisma.RequestSelect;
+export async function lockRequest(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  id: string,
+) {
+  await tx.$queryRaw`SELECT id FROM requests WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+  const request = await tx.request.findFirst({
+    where: { organizationId, id },
+    select: requestMutationSelect,
+  });
+  if (!request) throw new HttpError('NOT_FOUND');
+  return request;
+}

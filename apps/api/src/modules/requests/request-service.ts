@@ -8,17 +8,26 @@ import { assertSession, lockOrganization } from '../orgs/org-store.js';
 import { requireActiveTemplate } from '../templates/template-store.js';
 import {
   createRequestSchema,
+  editRequestSchema,
+  cancelRequestSchema,
+  type EditRequestInput,
+  type CancelRequestInput,
   idempotencyKeySchema,
   requestFingerprint,
   type CreateRequestInput,
 } from './request-schema.js';
 import {
   creationReceipt,
+  lockRequest,
+  requestDeadline,
+  requestMutationSelect,
   idempotencyResult,
   idempotencyWindowMs,
   insertRequest,
   manualRequestOperation,
 } from './request-store.js';
+
+import { withRequestRetry } from './request-transaction.js';
 
 export function createRequestService(db: PrismaClient) {
   async function authorize(
@@ -31,7 +40,98 @@ export function createRequestService(db: PrismaClient) {
     if (scope.role !== 'OWNER' && scope.role !== 'STAFF')
       throw new HttpError('FORBIDDEN');
   }
+  async function mutate(
+    auth: PresentedSession,
+    organizationId: string,
+    id: string,
+    input: EditRequestInput | CancelRequestInput,
+    cancel: boolean,
+  ) {
+    return withRequestRetry(() =>
+      db.$transaction(async (tx) => {
+        await authorize(tx, auth, organizationId);
+        await lockUsers(tx, [auth.userId]);
+        await lockOrganization(tx, organizationId);
+        await authorize(tx, auth, organizationId);
+        const before = await lockRequest(tx, organizationId, id);
+        // Session expiry can occur while waiting on the resource lock.
+        await authorize(tx, auth, organizationId);
+        const limit = cancel ? 2147483647 : 2147483646;
+        if (
+          before.state !== 'OPEN' ||
+          before.revision !== input.expectedRevision ||
+          before.revision >= limit
+        )
+          throw new HttpError('REQUEST_CONFLICT');
+        let data: Prisma.RequestUpdateInput;
+        if ('reason' in input) {
+          const [clock] = await tx.$queryRaw<
+            { now: Date }[]
+          >`SELECT clock_timestamp() AS now`;
+          data = {
+            state: 'CANCELLED',
+            cancelledAt: clock!.now,
+            cancellationReason: input.reason,
+            revision: { increment: 1 },
+          };
+        } else {
+          data = {
+            ...(input.dueDate !== undefined
+              ? {
+                  dueAt: await requestDeadline(
+                    tx,
+                    input.dueDate,
+                    before.dueDateTimezone,
+                  ),
+                }
+              : {}),
+            ...(input.instructions !== undefined
+              ? { instructions: input.instructions }
+              : {}),
+            revision: { increment: 1 },
+          };
+        }
+        const request = await tx.request.update({
+          where: { organizationId_id: { organizationId, id } },
+          data,
+          select: requestMutationSelect,
+        });
+        await writeAuditEvents(tx, [
+          {
+            organizationId,
+            actorType: 'USER',
+            actorId: auth.userId,
+            action: cancel ? 'request.cancelled' : 'request.updated',
+            entityType: 'REQUEST',
+            entityId: id,
+            metadata: {},
+          },
+        ]);
+        return { request };
+      }),
+    );
+  }
   return {
+    edit(
+      auth: PresentedSession,
+      organizationId: string,
+      id: string,
+      raw: EditRequestInput,
+    ) {
+      const input = editRequestSchema.safeParse(raw);
+      if (!input.success) throw new HttpError('VALIDATION_ERROR');
+      return mutate(auth, organizationId, id, input.data, false);
+    },
+    cancel(
+      auth: PresentedSession,
+      organizationId: string,
+      id: string,
+      raw: CancelRequestInput,
+    ) {
+      const input = cancelRequestSchema.safeParse(raw);
+      if (!input.success) throw new HttpError('VALIDATION_ERROR');
+      return mutate(auth, organizationId, id, input.data, true);
+    },
     async create(
       auth: PresentedSession,
       organizationId: string,

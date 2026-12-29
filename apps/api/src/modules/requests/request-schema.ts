@@ -44,3 +44,26 @@ export function requestFingerprint(input: CreateRequestInput) {
     )
     .digest('hex');
 }
+
+const expectedRevision = z.number().int().min(1).max(2147483647);
+export const editRequestSchema = z
+  .object({
+    expectedRevision,
+    dueDate: createRequestSchema.shape.dueDate.optional(),
+    instructions: text(4000)
+      .nullable()
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value || null)),
+  })
+  .strict()
+  .refine(
+    (value) => value.dueDate !== undefined || value.instructions !== undefined,
+  );
+export const cancelRequestSchema = z
+  .object({
+    expectedRevision,
+    reason: text(4000).min(1),
+  })
+  .strict();
+export type EditRequestInput = z.infer<typeof editRequestSchema>;
+export type CancelRequestInput = z.infer<typeof cancelRequestSchema>;

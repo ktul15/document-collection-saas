@@ -59,30 +59,36 @@ test('mobile owner audit history uses persisted scoped filters and disappears af
     ).toBeVisible();
     await audit.getByRole('button', { name: 'Reset audit filters' }).click();
     await expect(audit.getByText('1–20 of 22')).toBeVisible();
-    await db.auditEvent.create({
-      data: {
-        organizationId: member.organizationId,
-        actorType: 'SYSTEM',
-        actorId: null,
-        action: 'request.created',
-        entityType: 'REQUEST',
-        entityId: member.id,
-        metadata: {},
-      },
-    });
-    await audit.getByLabel('Audit action').selectOption('request.created');
-    await audit.getByLabel('Audit entity').selectOption('REQUEST');
-    const filtered = page.waitForResponse(
-      (response) =>
-        response.url().includes('/audit-events?') &&
-        response.url().includes('action=request.created&entityType=REQUEST'),
-    );
-    await audit.getByRole('button', { name: 'Apply audit filters' }).click();
-    expect((await filtered).status()).toBe(200);
-    await expect(audit.getByText('1–1 of 1')).toBeVisible();
-    await expect(
-      audit.getByText(`Entity: REQUEST · ${member.id}`),
-    ).toBeVisible();
+    for (const action of [
+      'request.created',
+      'request.updated',
+      'request.cancelled',
+    ]) {
+      await db.auditEvent.create({
+        data: {
+          organizationId: member.organizationId,
+          actorType: 'SYSTEM',
+          actorId: null,
+          action,
+          entityType: 'REQUEST',
+          entityId: member.id,
+          metadata: {},
+        },
+      });
+      await audit.getByLabel('Audit action').selectOption(action);
+      await audit.getByLabel('Audit entity').selectOption('REQUEST');
+      const filtered = page.waitForResponse(
+        (response) =>
+          response.url().includes('/audit-events?') &&
+          response.url().includes(`action=${action}&entityType=REQUEST`),
+      );
+      await audit.getByRole('button', { name: 'Apply audit filters' }).click();
+      expect((await filtered).status()).toBe(200);
+      await expect(audit.getByText('1–1 of 1')).toBeVisible();
+      await expect(
+        audit.getByText(`Entity: REQUEST · ${member.id}`),
+      ).toBeVisible();
+    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

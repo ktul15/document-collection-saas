@@ -68,6 +68,10 @@ Issue #49 adds owner/staff template list/search, creation, revision-checked edit
 
 Issue #51 adds owner/staff `POST /api/v1/organizations/:orgId/requests` with required `Idempotency-Key` and preview template revision, atomic ordered snapshots/audit, organization-timezone due dates and 24-hour retry receipts. See the [API contract](docs/api.md#manual-request-creation--issue-51). The existing worker performs bounded expired-key cleanup even with SMTP disabled; see [maintenance](docs/development/request-maintenance.md). No new dependencies, migrations or environment settings beyond #50 are required. Request screens/list/detail and new-request notification enqueueing follow in later M3 issues.
 
+## Request updates and cancellation API
+
+Issue #52 adds revision-checked owner/staff OPEN-request due-date/instruction edits and terminal cancellation with a required reason. Cancellation remains available for archived clients; item definitions remain unchanged. See the [API contract](docs/api.md#request-updates-and-terminal-cancellation--issue-52) and [shared M4 lock contract](docs/decisions/0008-request-state-and-cancellation.md). No new migration, dependency, environment setting or service is required.
+
 ## Synthetic M2 demo
 
 Run `npm run demo:setup` then `npm run demo:seed` with the marked cluster running. These explicit commands use a separate, guarded `document_collection_demo` database; repeating the seed preserves existing demo edits. `npm run demo:reset -- --confirm=document_collection_demo` deletes only demo application data before reseeding. Generated demo-only passwords stay in ignored private metadata. See [demo setup, login accounts and safety boundaries](docs/development/demo-data.md) for connection setup and repeat/reset behavior. No mail, sessions or bearer tokens are seeded; M3–M5 workflow data remains deferred.

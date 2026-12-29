@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const auditActions = [
   'request.created',
+  'request.updated',
+  'request.cancelled',
   'auth.owner_registered',
   'auth.login_succeeded',
   'auth.logout_succeeded',

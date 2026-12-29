@@ -3,6 +3,11 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  REQUEST_CONFLICT: {
+    status: 409,
+    message:
+      'Request changed, is terminal or reached its revision limit. Refresh request details.',
+  },
   IDEMPOTENCY_CONFLICT: {
     status: 409,
     message: 'Idempotency key was already used with different content.',

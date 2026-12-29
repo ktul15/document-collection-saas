@@ -12,7 +12,11 @@ const eventSchema = z
     z
       .object({
         ...identity,
-        action: z.literal('request.created'),
+        action: z.enum([
+          'request.created',
+          'request.updated',
+          'request.cancelled',
+        ]),
         entityType: z.literal('REQUEST'),
         metadata: emptyMetadata,
       })
