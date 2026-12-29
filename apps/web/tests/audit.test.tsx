@@ -218,3 +218,19 @@ it.each(['focus', 'visibilitychange'])(
     expect(screen.getByLabelText('Audit entity')).toHaveValue('');
   },
 );
+
+it('offers request creation/entity filters and submits both to the scoped API', async () => {
+  const { user, fetcher } = setup(() => page());
+  await screen.findByText('No audit events match these filters.');
+  await user.selectOptions(
+    screen.getByLabelText('Audit action'),
+    'request.created',
+  );
+  await user.selectOptions(screen.getByLabelText('Audit entity'), 'REQUEST');
+  await user.click(screen.getByRole('button', { name: 'Apply audit filters' }));
+  await waitFor(() =>
+    expect(fetcher.mock.calls.at(-1)?.[0]).toContain(
+      `/organizations/${id}/audit-events?limit=20&offset=0&action=request.created&entityType=REQUEST`,
+    ),
+  );
+});

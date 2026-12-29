@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const auditActions = [
+  'request.created',
   'auth.owner_registered',
   'auth.login_succeeded',
   'auth.logout_succeeded',
@@ -17,6 +18,7 @@ export const auditActions = [
   'invitation.accepted',
 ] as const;
 export const auditEntities = [
+  'REQUEST',
   'ORGANIZATION',
   'USER',
   'MEMBERSHIP',

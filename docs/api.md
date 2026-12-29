@@ -340,3 +340,29 @@ Summary keys: `id,name,description,archivedAt,revision,createdAt,updatedAt`. Det
 Writes use ordered actor User → Organization → Template locks and recheck session/account/membership after authority locks. Future snapshot producers must acquire those locks, then call `requireActiveTemplate` and copy returned definitions inside the same transaction; never snapshot a previous read. This provides serialization with replacement/archive. Actual request snapshots remain a later M3 issue. Transactional sanitized audit events `template.created`, `template.updated`, `template.archived` have TEMPLATE subject UUID and empty metadata; no labels/instructions/descriptions are recorded. Audit failure rolls back the business write, and transaction rollback removes its events. Owner audit queries support these action/entity filters.
 
 The later template UI must explicitly confirm archive and warn about its effect on new requests. M5 must add dependent recurring-rule pausing before recurrence ships. No schema migration, new environment variable or service is introduced; #48's existing template migration is required. Validation is recorded in [issue #49 evidence](planning/m3/validation-issue-49.md).
+
+## Manual request creation — issue #51
+
+`POST /api/v1/organizations/:orgId/requests` requires an active OWNER/STAFF session, configured Origin, matching CSRF proof, JSON, and an `Idempotency-Key` header (1–160 case-sensitive ASCII letters, digits, `.`, `_`, `:`, `-`). CORS allows this header. Unknown fields are rejected; supplied IDs never establish tenant access.
+
+```json
+{
+  "clientId": "00000000-0000-4000-8000-000000000001",
+  "templateId": "00000000-0000-4000-8000-000000000002",
+  "expectedTemplateRevision": 1,
+  "title": "December bookkeeping",
+  "periodLabel": "December 2026",
+  "dueDate": "2027-01-15",
+  "instructions": "Please provide the requested documents."
+}
+```
+
+Title and period label are trimmed, nonempty and at most 160 UTF-16 code units; optional instructions are trimmed, at most 4000, with blank/omitted/null normalized to null. NUL characters are rejected. IDs are UUIDs and revisions are integers 1–2147483647. `dueDate` is a valid date-only `YYYY-MM-DD` from 0001-01-01 through 9999-12-30. It denotes the final millisecond of that day in the locked organization's current timezone, including repeated or skipped midnights at DST transitions. The request stores that UTC instant and chosen timezone. A date skipped entirely by timezone history returns 422. Past dates are allowed.
+
+Owner audit history accepts `action=request.created` and `entityType=REQUEST` filters; both are available in the audit UI.
+
+Fresh creation requires an active same-tenant client/template and matching preview revision. It atomically creates an OPEN request, ordered MISSING item snapshots, a sanitized `request.created` audit and an idempotency record. The `201`, `Cache-Control: no-store` response is a stable creation receipt only: `{"request":{"id":"created-request-uuid"}}`. Request list/detail/edit routes follow in later M3 issues.
+
+Keys are scoped to organization plus `request.create`, shared across authorized staff, for 24 hours from the creation decision after authorization locks. Within the window, equivalent normalized input returns exactly the original receipt with 201; different content returns `409 IDEMPOTENCY_CONFLICT`. Field order, UUID casing and blank optional instructions do not change the fingerprint. Text remains case-sensitive. A replay requires current session, active membership and OWNER/STAFF role; subsequent template edits/archive, client archive, organization timezone changes or request edits do not invalidate a matching receipt. A new key with stale preview returns `409 TEMPLATE_CONFLICT`; unavailable/archived/foreign resources return 404. Missing/invalid key, payload or organization identifier returns 422; existing 401/403, JSON 400/413/415 and safe 500 contracts apply.
+
+At expiry (`expiresAt <= current database time`), the key may create a new request with current eligibility/revision checks. Replacement is transactional, including restoration of the old expired key if creation fails. Retention cleanup is bounded and independent of key reuse; it deletes no requests, items or audits. See [ADR 0007](decisions/0007-manual-request-snapshots-idempotency.md) and [maintenance](development/request-maintenance.md). New-request email enqueueing is M3.07 and remains a milestone exit requirement; this endpoint currently sends no mail.

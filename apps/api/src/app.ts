@@ -1,3 +1,5 @@
+import { requestRoutes } from './modules/requests/routes.js';
+import type { RequestService } from './modules/requests/request-service.js';
 import { templateRoutes } from './modules/templates/routes.js';
 import type { TemplateService } from './modules/templates/template-service.js';
 import type { PasswordResetService } from './modules/auth/password-reset-service.js';
@@ -29,6 +31,7 @@ interface AppDependencies {
   organizations: OrganizationService;
   clients: ClientService;
   templates?: TemplateService;
+  requests?: RequestService;
   invitations?: InvitationService;
   resets?: PasswordResetService;
   database: Database;
@@ -43,6 +46,7 @@ export function createApp({
   organizations,
   clients,
   templates,
+  requests,
   invitations,
   resets,
   database,
@@ -61,7 +65,7 @@ export function createApp({
         callback(null, !origin || origin === config.appOrigin);
       },
       credentials: true,
-      allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
       exposedHeaders: ['X-Request-Id'],
       methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
@@ -79,6 +83,7 @@ export function createApp({
     authRoutes(registerOwner, sessions, config, logger, security, resets),
   );
   if (invitations) api.use(invitationRoutes(invitations, security));
+  if (requests) api.use('/organizations', requestRoutes(requests, security));
   if (templates) api.use('/organizations', templateRoutes(templates, security));
   api.use('/organizations', clientRoutes(clients, security));
   api.use('/organizations', organizationRoutes(organizations, security));

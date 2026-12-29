@@ -1,3 +1,4 @@
+import { createIdempotencyCleanup } from '../modules/requests/idempotency-cleanup.js';
 import { resetDeliveryEligible } from '../modules/auth/password-reset-store.js';
 import { invitationDeliveryEligible } from '../modules/invitations/invitation-store.js';
 import {
@@ -39,6 +40,7 @@ export async function startWorker(
           },
         )
       : undefined;
+    const cleanup = createIdempotencyCleanup(connection.client, logger);
     // Disabled mode remains alive without claiming queued mail.
     const idle = setInterval(() => undefined, 60000);
     shutdown = createShutdown({
@@ -47,7 +49,7 @@ export async function startWorker(
       async close() {
         clearInterval(idle);
         try {
-          await runner?.stop();
+          await Promise.all([runner?.stop(), cleanup.stop()]);
         } finally {
           await connection.close();
         }
@@ -55,6 +57,7 @@ export async function startWorker(
       forceClose: () => {
         clearInterval(idle);
         runner?.forceClose();
+        cleanup.forceClose();
       },
     });
     // Handle signals during the bounded startup probe as well as the idle state.
@@ -68,6 +71,7 @@ export async function startWorker(
       );
     }
     if (shutdown.isShuttingDown()) return;
+    cleanup.start();
     if (runner) {
       runner.start();
       logger('info', 'delivery.started');

@@ -12,6 +12,14 @@ const eventSchema = z
     z
       .object({
         ...identity,
+        action: z.literal('request.created'),
+        entityType: z.literal('REQUEST'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
         action: z.literal('template.created'),
         entityType: z.literal('TEMPLATE'),
         metadata: emptyMetadata,

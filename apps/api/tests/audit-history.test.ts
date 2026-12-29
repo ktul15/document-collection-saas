@@ -72,3 +72,17 @@ it('requires the production audit service to use repeatable-read isolation', asy
     isolationLevel: 'RepeatableRead',
   });
 });
+
+it('accepts request creation and request entity audit filters', () => {
+  expect(
+    auditQuerySchema.parse({
+      action: 'request.created',
+      entityType: 'REQUEST',
+    }),
+  ).toEqual({
+    action: 'request.created',
+    entityType: 'REQUEST',
+    limit: 20,
+    offset: 0,
+  });
+});

@@ -3,6 +3,10 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  IDEMPOTENCY_CONFLICT: {
+    status: 409,
+    message: 'Idempotency key was already used with different content.',
+  },
   TEMPLATE_CONFLICT: {
     status: 409,
     message:
