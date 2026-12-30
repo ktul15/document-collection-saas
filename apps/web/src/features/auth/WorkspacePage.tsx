@@ -1,3 +1,5 @@
+import { RequestsPanel } from '../requests/RequestsPanel';
+import { emptyRequestDraft } from '../requests/request-draft';
 import { emptyTemplateDraft } from '../templates/template-draft';
 import { TemplatesPanel } from '../templates/TemplatesPanel';
 import { emptyAuditNavigation } from '../workspace/audit-navigation';
@@ -34,6 +36,7 @@ export function WorkspacePage() {
     team: emptyTeamDraft(),
     audit: emptyAuditNavigation(),
     templates: emptyTemplateDraft(),
+    requests: emptyRequestDraft(),
   }));
   const [failure, setFailure] = useState('');
   const notice = useRef<HTMLDivElement>(null);
@@ -66,6 +69,7 @@ export function WorkspacePage() {
                   team: emptyTeamDraft(),
                   audit: emptyAuditNavigation(),
                   templates: emptyTemplateDraft(),
+                  requests: emptyRequestDraft(),
                 }
               : current,
           );
@@ -102,6 +106,7 @@ export function WorkspacePage() {
       team: emptyTeamDraft(),
       audit: emptyAuditNavigation(),
       templates: emptyTemplateDraft(),
+      requests: emptyRequestDraft(),
     });
   }
   const workspace = access.data;
@@ -240,7 +245,25 @@ export function WorkspacePage() {
                     <>
                       <nav aria-label="Document management">
                         <a href="#templates-heading">Templates</a>
+                        <a href="#requests-heading">Requests</a>
                       </nav>
+                      <RequestsPanel
+                        key={`requests:${clientScope}:${clientState.generation}`}
+                        organizationId={target}
+                        timezone={workspace.organization.timezone}
+                        draft={clientState.requests}
+                        updateDraft={(update) =>
+                          setClientState((current) =>
+                            current.scope === clientScope &&
+                            current.generation === clientState.generation
+                              ? {
+                                  ...current,
+                                  requests: update(current.requests),
+                                }
+                              : current,
+                          )
+                        }
+                      />
                       <TemplatesPanel
                         key={`templates:${clientScope}:${clientState.generation}`}
                         organizationId={target}
@@ -295,6 +318,23 @@ export function WorkspacePage() {
                       key={`${clientScope}:${clientState.generation}`}
                       organizationId={target}
                       draft={clientState.draft}
+                      requestNavigation={{
+                        pending: clientState.requests.pending,
+                        view: (clientId) =>
+                          setClientState((current) =>
+                            current.scope === clientScope &&
+                            current.generation === clientState.generation &&
+                            !current.requests.pending
+                              ? {
+                                  ...current,
+                                  requests: {
+                                    ...current.requests,
+                                    requestedClientId: clientId,
+                                  },
+                                }
+                              : current,
+                          ),
+                      }}
                       updateDraft={(update) =>
                         setClientState((current) =>
                           current.scope === clientScope &&

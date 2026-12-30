@@ -1,3 +1,6 @@
+import { useSearchParams } from 'react-router-dom';
+import type { ClientRequestNavigation } from '../requests/request-draft';
+import { ClientRequestOverview } from '../requests/ClientRequestOverview';
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -57,7 +60,16 @@ export function ClientsPanel({
   organizationId,
   draft: clientDraft,
   updateDraft,
-}: { organizationId: string } & ClientDraftProps) {
+  requestNavigation,
+}: {
+  organizationId: string;
+  requestNavigation?: ClientRequestNavigation;
+} & ClientDraftProps) {
+  const [, setParams] = useSearchParams();
+  const navigation = requestNavigation ?? {
+    pending: false,
+    view: (clientId: string) => setParams({ clientId }),
+  };
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState('');
   const [status, setStatus] = useState('active');
@@ -89,6 +101,7 @@ export function ClientsPanel({
         draft={clientDraft}
         updateDraft={updateDraft}
         id={selected}
+        requestNavigation={navigation}
         created={() => {
           setSaved(true);
           setSelected(null);
@@ -188,11 +201,13 @@ function ClientEditor({
   created,
   draft,
   updateDraft,
+  requestNavigation,
 }: {
   root: string;
   id: string;
   back: () => void;
   created: () => void;
+  requestNavigation: ClientRequestNavigation;
 } & ClientDraftProps) {
   const [saved, setSaved] = useState(false);
   const detail = useQuery({
@@ -233,17 +248,24 @@ function ClientEditor({
         </>
       ) : (
         detail.data && (
-          <ClientForm
-            key={detail.data.updatedAt + String(detail.data.archivedAt)}
-            root={root}
-            client={detail.data}
-            draft={draft}
-            updateDraft={updateDraft}
-            done={() => {
-              setSaved(true);
-              void detail.refetch();
-            }}
-          />
+          <>
+            <ClientRequestOverview
+              root={root}
+              clientId={id}
+              navigation={requestNavigation}
+            />
+            <ClientForm
+              key={detail.data.updatedAt + String(detail.data.archivedAt)}
+              root={root}
+              client={detail.data}
+              draft={draft}
+              updateDraft={updateDraft}
+              done={() => {
+                setSaved(true);
+                void detail.refetch();
+              }}
+            />
+          </>
         )
       )}
     </section>

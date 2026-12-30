@@ -73,7 +73,7 @@ function setup(
 ) {
   const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
     if (path.endsWith('/csrf')) return json({ csrfToken: 'synthetic-proof' });
-    if (/\/(members|invitations|clients|audit-events)\?/.test(path))
+    if (/\/(members|invitations|clients|audit-events|requests)\?/.test(path))
       return json(page());
     return handler(path, init);
   });

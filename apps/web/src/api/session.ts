@@ -45,6 +45,7 @@ export async function request(
   body?: object,
   signal?: AbortSignal,
   method: 'POST' | 'PATCH' | 'DELETE' = 'POST',
+  idempotencyKey?: string,
 ): Promise<unknown> {
   let response: Response;
   try {
@@ -68,6 +69,7 @@ export async function request(
             headers: {
               'Content-Type': 'application/json',
               'X-CSRF-Token': csrfToken!,
+              ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
             },
             body: JSON.stringify(body),
           }
