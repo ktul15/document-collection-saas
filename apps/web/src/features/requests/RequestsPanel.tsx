@@ -22,13 +22,18 @@ export function RequestsPanel({
   const nav = parsed.success ? parsed.data : {};
   const hasUnsavedWork =
     draft.creating || Boolean(draft.edit) || draft.confirming;
+  const requestedNavigation =
+    draft.requestedNavigation ??
+    (draft.requestedClientId
+      ? new URLSearchParams({ clientId: draft.requestedClientId }).toString()
+      : null);
   useEffect(() => {
-    if (!draft.requestedClientId || draft.pending || hasUnsavedWork) return;
-    setParams({ clientId: draft.requestedClientId });
+    if (requestedNavigation === null || draft.pending || hasUnsavedWork) return;
+    setParams(new URLSearchParams(requestedNavigation));
     updateDraft(() => emptyRequestDraft());
     document.getElementById('requests-heading')?.scrollIntoView?.();
   }, [
-    draft.requestedClientId,
+    requestedNavigation,
     draft.pending,
     hasUnsavedWork,
     setParams,
@@ -72,27 +77,33 @@ export function RequestsPanel({
   return (
     <section className="client-management" aria-labelledby="requests-heading">
       <h2 id="requests-heading">Requests</h2>
-      {draft.requestedClientId && hasUnsavedWork && (
+      {requestedNavigation !== null && hasUnsavedWork && (
         <fieldset disabled={draft.pending}>
           <legend>Confirm request navigation</legend>
           <p>
-            Discard unsaved request work and view this client's requests? Any
-            uncertain creation retry key will be lost. Check the saved list
-            before creating another request.
+            Discard unsaved request work and view{' '}
+            {draft.requestedClientId
+              ? "this client's requests"
+              : 'dashboard requests'}
+            ? Any uncertain creation retry key will be lost. Check the saved
+            list before creating another request.
           </p>
           <Button
             onClick={() => {
-              navigate(
-                new URLSearchParams({ clientId: draft.requestedClientId! }),
-              );
+              navigate(new URLSearchParams(requestedNavigation));
               document.getElementById('requests-heading')?.scrollIntoView?.();
             }}
           >
-            Discard draft and view client requests
+            Discard draft and view{' '}
+            {draft.requestedClientId ? 'client' : 'dashboard'} requests
           </Button>
           <Button
             onClick={() =>
-              updateDraft((c) => ({ ...c, requestedClientId: null }))
+              updateDraft((c) => ({
+                ...c,
+                requestedClientId: null,
+                requestedNavigation: null,
+              }))
             }
           >
             Keep request draft

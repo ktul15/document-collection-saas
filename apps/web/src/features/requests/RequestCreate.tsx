@@ -1,3 +1,4 @@
+import { dashboardKey } from '../../api/dashboard';
 import { useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -102,6 +103,8 @@ export function RequestCreate({
             attempt.key,
           ),
         );
+        await client.invalidateQueries({ queryKey: dashboardKey(root) });
+        await client.invalidateQueries({ queryKey: ['requests', root] });
         await client.invalidateQueries({
           queryKey: clientRequestSummaryKey(root, parsed.data.clientId),
           exact: true,

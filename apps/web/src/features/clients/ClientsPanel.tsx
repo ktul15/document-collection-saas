@@ -1,8 +1,9 @@
+import { dashboardKey } from '../../api/dashboard';
 import { useSearchParams } from 'react-router-dom';
 import type { ClientRequestNavigation } from '../requests/request-draft';
 import { ClientRequestOverview } from '../requests/ClientRequestOverview';
 import { useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
   clientRequest,
@@ -282,6 +283,7 @@ function ClientForm({
   client?: Client;
   done: () => void;
 } & ClientDraftProps) {
+  const queryClient = useQueryClient();
   const values =
     draft.values ??
     Object.fromEntries(fields.map(([key]) => [key, client?.[key] ?? '']));
@@ -307,6 +309,7 @@ function ClientForm({
     setInvalid([]);
     try {
       await action();
+      await queryClient.invalidateQueries({ queryKey: dashboardKey(root) });
       updateDraft((current) => ({ ...current, values: null }));
       done();
     } catch (error) {

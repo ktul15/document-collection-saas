@@ -1,3 +1,4 @@
+import { readDashboard } from '../../src/modules/requests/dashboard-query.js';
 import { createTemplateService } from '../../src/modules/templates/template-service.js';
 import { createRequestService } from '../../src/modules/requests/request-service.js';
 import { createRequestSchema } from '../../src/modules/requests/request-schema.js';
@@ -497,4 +498,232 @@ it('isolates matching client names, request searches, aggregates and guessed IDs
     `${path(f.org.id)}/${ownId}/activity?status=OPEN`,
   ])
     expect((await api.get(url)).status).toBe(422);
+});
+
+it('dashboard derives bounded tenant-scoped counts, client progress and activity at one fixed boundary', async () => {
+  const f = await setup();
+  const now = new Date('2030-01-01T00:00:00.000Z');
+  const ids: string[] = [];
+  for (let i = 0; i < 15; i++) {
+    const id = (
+      await f.create(`dashboard-${i}`, {
+        title: `Synthetic dashboard ${i}`,
+        clientId: i % 2 ? f.secondClient.id : f.client.id,
+      })
+    ).request.id;
+    ids.push(id);
+    await f.db.request.update({
+      where: { id },
+      data: { dueAt: new Date(+now + (i - 1)) },
+    });
+  }
+  const completedId = ids[13]!;
+  const cancelledId = ids[14]!;
+  await f.db.requestItem.updateMany({
+    where: { requestId: completedId },
+    data: { status: 'APPROVED' },
+  });
+  await f.db.request.update({
+    where: { id: completedId },
+    data: { state: 'COMPLETED', completedAt: now, dueAt: new Date(+now - 1) },
+  });
+  await requests().cancel(f.owner.auth, f.org.id, cancelledId, {
+    expectedRevision: 1,
+    reason: 'Synthetic cancelled',
+  });
+  await f.db.request.update({
+    where: { id: cancelledId },
+    data: { dueAt: new Date(+now - 1) },
+  });
+  await f.db.requestItem.updateMany({
+    where: { requestId: { in: [ids[0]!, cancelledId] } },
+    data: { status: 'PENDING_REVIEW' },
+  });
+  await createClientService(f.db).setArchived(
+    f.owner.auth,
+    f.org.id,
+    f.client.id,
+    true,
+  );
+  const foreignClient = await f.db.client.create({
+    data: { organizationId: f.foreign.id, businessName: 'Synthetic Client' },
+  });
+  // A foreign request and cross-scope/unknown audit rows must never affect results.
+  await f.db.request.create({
+    data: {
+      organizationId: f.foreign.id,
+      clientId: foreignClient.id,
+      title: 'PRIVATE_FOREIGN',
+      periodLabel: 'Synthetic',
+      dueAt: now,
+      dueDateTimezone: 'UTC',
+      items: {
+        create: {
+          label: 'PRIVATE',
+          order: 0,
+          status: 'PENDING_REVIEW',
+        },
+      },
+    },
+  });
+  await f.db.auditEvent.createMany({
+    data: [
+      {
+        organizationId: f.org.id,
+        entityType: 'REQUEST',
+        entityId: ids[0]!,
+        actorType: 'SYSTEM',
+        action: 'owner.private',
+        metadata: { secret: 'PRIVATE' },
+      },
+      {
+        organizationId: f.foreign.id,
+        entityType: 'REQUEST',
+        entityId: ids[0]!,
+        actorType: 'SYSTEM',
+        action: 'request.created',
+      },
+      {
+        organizationId: f.org.id,
+        entityType: 'REQUEST',
+        entityId: foreignClient.id,
+        actorType: 'SYSTEM',
+        action: 'request.created',
+      },
+    ],
+  });
+  const rows = await f.db.request.findMany({
+    where: { organizationId: f.org.id },
+    include: { items: true },
+  });
+  const result = await f.db.$transaction(
+    (tx) => readDashboard(tx, f.org.id, { limit: 1, offset: 0 }, now),
+    { isolationLevel: 'RepeatableRead' },
+  );
+  expect(result.asOf).toEqual(now);
+  expect(result.counts).toEqual({
+    open: rows.filter((r) => r.state === 'OPEN').length,
+    overdue: rows.filter((r) => r.state === 'OPEN' && r.dueAt < now).length,
+    completed: rows.filter((r) => r.state === 'COMPLETED').length,
+    pendingReview: rows
+      .filter((r) => r.state === 'OPEN')
+      .flatMap((r) => r.items)
+      .filter((i) => i.status === 'PENDING_REVIEW').length,
+  });
+  expect(result.counts).toEqual({
+    open: 13,
+    overdue: 1,
+    completed: 1,
+    pendingReview: 2,
+  });
+  expect(result.upcoming.map((r) => r.id)).toEqual(ids.slice(1, 11));
+  expect(result.clients).toMatchObject({ total: 2, limit: 1, offset: 0 });
+  const first = result.clients.items[0]!;
+  const items = rows
+    .filter((r) => r.clientId === first.id && r.state !== 'CANCELLED')
+    .flatMap((r) => r.items);
+  expect(first.progress).toEqual({
+    approved: items.filter((i) => i.status === 'APPROVED').length,
+    total: items.length,
+  });
+  const second = await f.db.$transaction((tx) =>
+    readDashboard(tx, f.org.id, { limit: 1, offset: 1 }, now),
+  );
+  expect(second.clients.items[0]!.id).not.toBe(first.id);
+  expect(
+    [...result.clients.items, ...second.clients.items].find(
+      (c) => c.id === f.client.id,
+    )?.archivedAt,
+  ).not.toBeNull();
+  for (const client of [...result.clients.items, ...second.clients.items]) {
+    expect(client.overdue).toBe(
+      rows.filter(
+        (r) => r.clientId === client.id && r.state === 'OPEN' && r.dueAt < now,
+      ).length,
+    );
+    expect(client.overdue).toBe(client.id === f.client.id ? 1 : 0);
+  }
+  expect(result.recentActivity).toHaveLength(10);
+  const events = await f.db.auditEvent.findMany({
+    where: {
+      organizationId: f.org.id,
+      entityType: 'REQUEST',
+      entityId: { in: ids },
+      action: {
+        in: ['request.created', 'request.updated', 'request.cancelled'],
+      },
+    },
+    orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+    take: 10,
+    select: { id: true, entityId: true, action: true, occurredAt: true },
+  });
+  expect(result.recentActivity).toEqual(
+    events.map((event) => ({
+      ...event,
+      requestTitle: rows.find((r) => r.id === event.entityId)!.title,
+    })),
+  );
+  expect(Object.keys(result.recentActivity[0]!).sort()).toEqual([
+    'action',
+    'entityId',
+    'id',
+    'occurredAt',
+    'requestTitle',
+  ]);
+  expect(JSON.stringify(result)).not.toContain('PRIVATE');
+  const beyond = await f.db.$transaction((tx) =>
+    readDashboard(tx, f.org.id, { limit: 20, offset: 100 }, now),
+  );
+  expect(beyond.clients.items).toEqual([]);
+});
+it('dashboard returns valid empty metrics and requires fresh owner/staff authority and strict bounds', async () => {
+  const f = await setup();
+  const base = `/api/v1/organizations/${f.org.id}/dashboard`;
+  for (const actor of [f.owner, f.staff]) {
+    const response = await (await http(actor.grant.token)).get(base);
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toMatchObject({
+      counts: { open: 0, overdue: 0, completed: 0, pendingReview: 0 },
+      upcoming: [],
+      recentActivity: [],
+      clients: {
+        total: 2,
+        limit: 20,
+        offset: 0,
+        items: [
+          { overdue: 0, progress: { approved: 0, total: 0 } },
+          { overdue: 0, progress: { approved: 0, total: 0 } },
+        ],
+      },
+    });
+  }
+  const empty = await (
+    await http(f.outsider.grant.token)
+  ).get(base.replace(f.org.id, f.foreign.id));
+  expect(empty.body).toMatchObject({ clients: { items: [], total: 0 } });
+  expect((await request(app()).get(base)).status).toBe(401);
+  for (const actor of [f.contact, f.another, f.outsider])
+    expect((await (await http(actor.grant.token)).get(base)).status).toBe(
+      actor === f.outsider ? 404 : 403,
+    );
+  const staff = await http(f.staff.grant.token);
+  for (const query of [
+    'limit=101',
+    'offset=-1',
+    'limit=1&limit=2',
+    'clientId=' + f.client.id,
+    'status=OPEN',
+  ])
+    expect((await staff.get(`${base}?${query}`)).status).toBe(422);
+  await f.db.membership.update({
+    where: { id: f.staff.member.id },
+    data: { status: 'REVOKED' },
+  });
+  expect((await staff.get(base)).status).toBe(404);
+  await f.db.session.update({
+    where: { id: f.owner.auth.id },
+    data: { revokedAt: new Date() },
+  });
+  expect((await (await http(f.owner.grant.token)).get(base)).status).toBe(401);
 });

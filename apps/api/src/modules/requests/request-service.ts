@@ -1,3 +1,4 @@
+import { readDashboard } from './dashboard-query.js';
 import type { EmailConfig } from '../../config/email.js';
 import { enqueueNewRequest } from './request-notifications.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
@@ -150,6 +151,15 @@ export function createRequestService(
     );
   }
   return {
+    dashboard(
+      auth: PresentedSession,
+      organizationId: string,
+      page: RequestPage,
+    ) {
+      return read(auth, organizationId, (tx, now) =>
+        readDashboard(tx, organizationId, page, now),
+      );
+    },
     list(auth: PresentedSession, organizationId: string, query: RequestsQuery) {
       return read(auth, organizationId, async (tx, now) => {
         if (query.clientId)

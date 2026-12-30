@@ -3,6 +3,7 @@ import { creationSchema, type RequestDetail } from '../../api/requests';
 export const emptyRequestDraft = () => ({
   creating: false,
   createdId: null as string | null,
+  requestedNavigation: null as string | null,
   requestedClientId: null as string | null,
   clientId: '',
   templateId: '',

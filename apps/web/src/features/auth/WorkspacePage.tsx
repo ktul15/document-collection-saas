@@ -1,3 +1,4 @@
+import { DashboardPanel } from '../dashboard/DashboardPanel';
 import { RequestsPanel } from '../requests/RequestsPanel';
 import { emptyRequestDraft } from '../requests/request-draft';
 import { emptyTemplateDraft } from '../templates/template-draft';
@@ -244,9 +245,32 @@ export function WorkspacePage() {
                   {workspace.membership.role !== 'CLIENT' && (
                     <>
                       <nav aria-label="Document management">
+                        <a href="#dashboard-heading">Overview</a>
                         <a href="#templates-heading">Templates</a>
                         <a href="#requests-heading">Requests</a>
                       </nav>
+                      <DashboardPanel
+                        key={`dashboard:${clientScope}:${clientState.generation}`}
+                        organizationId={target}
+                        timezone={workspace.organization.timezone}
+                        pending={clientState.requests.pending}
+                        navigate={(filters) =>
+                          setClientState((current) =>
+                            current.scope === clientScope &&
+                            current.generation === clientState.generation &&
+                            !current.requests.pending
+                              ? {
+                                  ...current,
+                                  requests: {
+                                    ...current.requests,
+                                    requestedClientId: null,
+                                    requestedNavigation: filters,
+                                  },
+                                }
+                              : current,
+                          )
+                        }
+                      />
                       <RequestsPanel
                         key={`requests:${clientScope}:${clientState.generation}`}
                         organizationId={target}
@@ -330,6 +354,7 @@ export function WorkspacePage() {
                                   requests: {
                                     ...current.requests,
                                     requestedClientId: clientId,
+                                    requestedNavigation: null,
                                   },
                                 }
                               : current,

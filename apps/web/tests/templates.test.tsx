@@ -1,3 +1,4 @@
+import { emptyDashboard } from './fixtures/dashboard';
 import { useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -72,6 +73,7 @@ function setup(
   routes = false,
 ) {
   const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.includes('/dashboard?')) return json(emptyDashboard);
     if (path.endsWith('/csrf')) return json({ csrfToken: 'synthetic-proof' });
     if (/\/(members|invitations|clients|audit-events|requests)\?/.test(path))
       return json(page());

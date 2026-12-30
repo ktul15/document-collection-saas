@@ -1,3 +1,4 @@
+import { dashboardKey } from '../../api/dashboard';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -110,6 +111,8 @@ export function RequestDetail({
         ),
       );
       if (result.request.id !== id) throw new ApiError();
+      await client.invalidateQueries({ queryKey: dashboardKey(root) });
+      await client.invalidateQueries({ queryKey: ['requests', root] });
       await client.invalidateQueries({
         queryKey: clientRequestSummaryKey(root, saved.clientId),
         exact: true,

@@ -43,6 +43,15 @@ export function requestRoutes(
   const base = '/:orgId/requests';
   const target = `${base}/:requestId`;
   const noQuery = z.object({}).strict();
+  router.get('/:orgId/dashboard', ...authenticated, async (req, res) => {
+    res.json(
+      await service.dashboard(
+        auth(req),
+        parse(uuidSchema, req.params.orgId),
+        parse(requestPageSchema, req.query),
+      ),
+    );
+  });
   router.get(base, ...authenticated, async (req, res) => {
     res.json(
       await service.list(

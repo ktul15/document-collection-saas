@@ -47,6 +47,16 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       },
     });
     await page.goto('/workspace');
+    const dashboard = page.getByRole('region', {
+      name: 'Overview',
+      exact: true,
+    });
+    await expect(
+      dashboard.getByRole('button', { name: 'Open requests: 0', exact: true }),
+    ).toBeVisible();
+    await expect(
+      dashboard.getByText('No upcoming open requests.'),
+    ).toBeVisible();
     await page
       .getByRole('button', { name: 'Synthetic Request Client', exact: true })
       .click();
@@ -137,6 +147,17 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       ),
     ).toBeVisible();
     await expect(overview).toContainText('1 open');
+    await expect(
+      dashboard.getByRole('button', { name: 'Open requests: 1', exact: true }),
+    ).toBeVisible();
+    await expect(
+      dashboard.getByText('0/1 approved · 0 overdue open', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      dashboard.getByRole('button', {
+        name: /Synthetic December request · request.created/,
+      }),
+    ).toBeVisible();
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
     expect(
@@ -183,6 +204,7 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       .click();
     await expect(requests.getByText('Request saved.')).toBeVisible();
     await expect(overview).toContainText('2027-02-15T23:59:59.999Z');
+    await expect(dashboard).toContainText('Feb 15, 2027');
     expect(
       (await db.request.findUniqueOrThrow({ where: { id: saved.id } }))
         .instructions,
@@ -201,6 +223,15 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       .click();
     await expect(requests.getByText('Request cancelled.')).toBeVisible();
     await expect(overview).toContainText('0 open');
+    await expect(
+      dashboard.getByRole('button', { name: 'Open requests: 0', exact: true }),
+    ).toBeVisible();
+    await expect(
+      dashboard.getByText('0/0 approved · 0 overdue open', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      dashboard.getByText('No upcoming open requests.'),
+    ).toBeVisible();
     await expect(overview).toContainText('Open due dates: None – None');
     expect(
       (await db.request.findUniqueOrThrow({ where: { id: saved.id } })).state,
@@ -209,7 +240,13 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       requests.getByText('request.cancelled ·', { exact: false }),
     ).toBeVisible();
     await expect(requests.getByLabel('Edit due date')).toHaveCount(0);
-    await requests.getByRole('button', { name: 'Back to requests' }).click();
+    await dashboard
+      .getByRole('button', { name: 'Completed requests: 0', exact: true })
+      .click();
+    await expect(requests.getByLabel('Request status')).toHaveValue(
+      'COMPLETED',
+    );
+    expect(new URL(page.url()).searchParams.get('status')).toBe('COMPLETED');
     await requests.getByLabel('Request status').selectOption('CANCELLED');
     await requests.getByRole('button', { name: 'Filter requests' }).click();
     expect(new URL(page.url()).searchParams.get('status')).toBe('CANCELLED');
@@ -239,6 +276,14 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(page.getByText('Role: CLIENT')).toBeVisible();
     await expect(requests).toHaveCount(0);
+    await expect(dashboard).toHaveCount(0);
+    expect(
+      (
+        await page.request.get(
+          `/api/v1/organizations/${membership.organizationId}/dashboard`,
+        )
+      ).status(),
+    ).toBe(403);
     expect(
       (
         await page.request.get(

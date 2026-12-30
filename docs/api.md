@@ -416,3 +416,27 @@ Example client summary:
 ```
 
 Outstanding items are all non-APPROVED items on OPEN requests, including pending review. Due-date bounds cover OPEN requests (including overdue); both are null when none exist. Canceled/completed requests do not contribute outstanding items or due-date bounds. Use the paginated request list with `clientId` for individual due dates. Recurring-rule overview remains explicitly unavailable until M5. No new migration, dependency, environment setting or service is required.
+
+## Basic staff dashboard — issue #57
+
+`GET /api/v1/organizations/:orgId/dashboard?limit=20&offset=0` requires a current session and fresh active OWNER/STAFF membership. CLIENT receives 403, inaccessible workspaces 404, anonymous/revoked sessions 401. Responses are `Cache-Control: no-store`. Only `limit` (1–100, default 20) and `offset` (0–1000000, default 0) are accepted; these paginate **clients only**. Unexpected/duplicate/invalid parameters receive 422. No mutation endpoint is added.
+
+Example shape (IDs abbreviated):
+
+```json
+{
+  "asOf": "2026-12-30T00:00:00.000Z",
+  "counts": { "open": 1, "overdue": 0, "completed": 0, "pendingReview": 0 },
+  "upcoming": [{ "id": "request-uuid", "title": "Synthetic December", "dueAt": "2026-12-31T23:59:59.999Z", "client": { "id": "client-uuid", "businessName": "Synthetic Client" } }],
+  "clients": { "items": [{ "id": "client-uuid", "businessName": "Synthetic Client", "archivedAt": null, "overdue": 0, "progress": { "approved": 0, "total": 2 } }], "total": 1, "limit": 20, "offset": 0 },
+  "recentActivity": [{ "id": "event-uuid", "entityId": "request-uuid", "requestTitle": "Synthetic December", "action": "request.created", "occurredAt": "2026-12-29T12:00:00.000Z" }]
+}
+```
+
+All values come from persisted state in one authorized repeatable-read transaction, using one `asOf` timestamp. Counts cover the entire organization, independent of client pagination. `overdue` counts OPEN requests with `dueAt < asOf`; equality is not overdue. `pendingReview` counts PENDING_REVIEW **items on OPEN requests**, excluding terminal requests. `completed` counts persisted COMPLETED requests. Zero values are valid before M4.
+
+`upcoming` contains at most ten OPEN requests with `dueAt >= asOf`, soonest due then ID ascending, without an upper date horizon. Client progress sums APPROVED/all items across OPEN and COMPLETED requests; CANCELLED requests contribute neither numerator nor denominator. Clients with no eligible items return 0/0. Each client also has an `overdue` count of distinct OPEN requests with `dueAt < asOf`, using the same snapshot/time boundary and excluding terminal requests; no requests means zero. Active and archived clients are included, ordered by business name then ID ascending; each joined request/item is tenant-scoped. Page totals count clients, not requests. Offset pages may shift between calls after writes.
+
+`recentActivity` contains at most ten request-created/updated/cancelled events, newest timestamp then ID descending, joined to an existing request in the same tenant. Only event ID, request ID, current request title, action and timestamp are returned; owner-only organization history, actors, metadata, notes and contact details are excluded. M4 review activity remains deferred. These fixed overview lists have no separate pagination; request cards link to the full paginated request list/detail.
+
+The overview UI requests ten clients per page and formats dates in the workspace timezone. Open/completed cards set request status filters; overdue also sets the inclusive `dueTo` to `asOf - 1ms`, matching the strict server boundary. Pending review links to open requests; no review queue is claimed. Client rows show overdue-open counts alongside progress; activity links identify their request by title. Client/activity/upcoming controls open client-filtered requests or request details. Navigation confirms discarding unsaved request work and is disabled during request writes. Confirmed request creation/edit/cancellation invalidates dashboard, request list and affected client summary queries; client creation/edit/archive/reactivation invalidates dashboard queries. Workspace/session authority gates and cache clearing follow the existing request screens. No migration, environment variable, dependency or service change is required.

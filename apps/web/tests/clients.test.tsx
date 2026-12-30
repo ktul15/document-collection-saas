@@ -1,3 +1,4 @@
+import { emptyDashboard } from './fixtures/dashboard';
 import { useState } from 'react';
 import { emptyClientDraft } from '../src/features/clients/client-draft';
 import { act, render, screen, waitFor } from '@testing-library/react';
@@ -52,24 +53,26 @@ function setup(
   routes = false,
 ) {
   const fetcher = vi.fn((path: string, init?: RequestInit) =>
-    path.endsWith('/csrf')
-      ? Promise.resolve(json({ csrfToken: 'synthetic-proof' }))
-      : path.endsWith('/request-summary')
-        ? reply({
-            open: 0,
-            completed: 0,
-            outstandingItems: 0,
-            overdue: 0,
-            earliestDueAt: null,
-            latestDueAt: null,
-            recurringRules: { available: false },
-          })
-        : routes &&
-            /\/(members|invitations|audit-events|templates|requests)\?/.test(
-              path,
-            )
-          ? reply(page())
-          : handler(path, init),
+    path.includes('/dashboard?')
+      ? reply(emptyDashboard)
+      : path.endsWith('/csrf')
+        ? Promise.resolve(json({ csrfToken: 'synthetic-proof' }))
+        : path.endsWith('/request-summary')
+          ? reply({
+              open: 0,
+              completed: 0,
+              outstandingItems: 0,
+              overdue: 0,
+              earliestDueAt: null,
+              latestDueAt: null,
+              recurringRules: { available: false },
+            })
+          : routes &&
+              /\/(members|invitations|audit-events|templates|requests)\?/.test(
+                path,
+              )
+            ? reply(page())
+            : handler(path, init),
   );
   vi.stubGlobal('fetch', fetcher);
   render(
