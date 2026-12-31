@@ -1,4 +1,15 @@
 /// <reference lib="dom" />
+import { randomUUID } from 'node:crypto';
+import { parseEmail } from '../../src/config/email.js';
+import { createDeliveryRunner } from '../../src/modules/notifications/runner.js';
+import { createSmtpTransport } from '../../src/modules/notifications/smtp.js';
+import { requestDeliveryEligible } from '../../src/modules/requests/request-notifications.js';
+import {
+  settings,
+  startSink,
+  stopSink,
+  cleanupSink,
+} from '../../../../infra/email/local-email.js';
 import { test, expect } from '@playwright/test';
 import {
   openTestPersistence,
@@ -12,7 +23,20 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
   const { persistence } = await openTestPersistence();
   const db = persistence.client;
   const fixture = ownerFixture('browser-requests');
+  const sink = settings(true);
+  const email = parseEmail(process.env);
+  if (!email.config.enabled || email.fields.length)
+    throw new Error('Test email configuration required.');
+  const transport = createSmtpTransport(email.config, 'http://127.0.0.1:4178');
+  const runner = createDeliveryRunner(
+    persistence,
+    email.config,
+    transport,
+    { 'tenant:NEW_REQUEST': requestDeliveryEligible },
+    () => {},
+  );
   try {
+    await startSink(sink);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/register');
     await page.getByLabel('Your name').fill(fixture.name);
@@ -33,20 +57,48 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
         businessName: 'Synthetic Request Client',
       },
     });
-    const template = await db.template.create({
-      data: {
-        organizationId: membership.organizationId,
-        name: 'Synthetic Monthly',
-        items: {
-          create: {
-            label: 'Original statement',
-            instructions: 'Synthetic only',
-            order: 0,
-          },
+    // Two recipients remain eligible; a third loses access before delivery.
+    const contacts = [];
+    for (let index = 0; index < 3; index++) {
+      const user = await db.user.create({
+        data: {
+          email: `${randomUUID()}@example.test`,
+          displayName: 'Synthetic contact',
+          passwordHash: 'SYNTHETIC_HASH',
         },
-      },
-    });
+      });
+      contacts.push(
+        await db.membership.create({
+          data: {
+            organizationId: membership.organizationId,
+            userId: user.id,
+            role: 'CLIENT',
+            clientId: client.id,
+          },
+        }),
+      );
+    }
     await page.goto('/workspace');
+    const templates = page.getByRole('region', {
+      name: 'Templates',
+      exact: true,
+    });
+    await page.getByRole('link', { name: 'Templates', exact: true }).click();
+    await templates.getByRole('button', { name: 'Create template' }).click();
+    await templates.getByLabel('Template name').fill('Synthetic Monthly');
+    await templates.getByLabel('Document label 1').fill('Original statement');
+    await templates.getByRole('button', { name: 'Add document' }).click();
+    await templates.getByLabel('Document label 2').fill('Synthetic receipts');
+    await templates.getByRole('button', { name: 'Move item 2 up' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(templates.getByLabel('Document label 1')).toHaveValue(
+      'Synthetic receipts',
+    );
+    await templates.getByRole('button', { name: 'Create template' }).click();
+    await expect(templates.getByText('Template created.')).toBeVisible();
+    const template = await db.template.findFirstOrThrow({
+      where: { organizationId: membership.organizationId },
+    });
     const dashboard = page.getByRole('region', {
       name: 'Overview',
       exact: true,
@@ -143,7 +195,7 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       .click();
     await expect(
       requests.getByText(
-        'Request saved. No eligible contact could receive email.',
+        'Request saved. Email queued; delivery is not confirmed.',
       ),
     ).toBeVisible();
     await expect(overview).toContainText('1 open');
@@ -151,7 +203,7 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       dashboard.getByRole('button', { name: 'Open requests: 1', exact: true }),
     ).toBeVisible();
     await expect(
-      dashboard.getByText('0/1 approved · 0 overdue open', { exact: true }),
+      dashboard.getByText('0/2 approved · 0 overdue open', { exact: true }),
     ).toBeVisible();
     await expect(
       dashboard.getByRole('button', {
@@ -168,14 +220,69 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
     const saved = await db.request.findFirstOrThrow({
       where: { organizationId: membership.organizationId },
     });
+    const jobs = await db.notificationJob.findMany({
+      where: { requestId: saved.id },
+    });
+    expect(jobs).toHaveLength(3);
+    await db.membership.update({
+      where: { id: contacts[2]!.id },
+      data: { status: 'REVOKED' },
+    });
+    for (let index = 0; index < jobs.length; index++)
+      expect(await runner.tick()).toBe(true);
+    expect(await runner.tick()).toBe(false);
+    const terminal = await db.notificationJob.findMany({
+      where: { requestId: saved.id },
+    });
+    expect(terminal.filter((job) => job.state === 'SENT')).toHaveLength(2);
+    expect(terminal.filter((job) => job.state === 'SKIPPED')).toHaveLength(1);
+    expect(terminal.every((job) => job.payload === null)).toBe(true);
+    // Keep captured mail out of assertion diagnostics and artifacts.
+    async function sinkJson(url: string): Promise<unknown> {
+      try {
+        const response = await fetch(url, {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (!response.ok) throw new Error();
+        return await response.json();
+      } catch {
+        throw new Error('SMTP capture unavailable.');
+      }
+    }
+    const listing = (await sinkJson(
+      `http://127.0.0.1:${sink.uiPort}/api/v1/messages`,
+    )) as { messages: { ID: string; MessageID: string }[] };
+    expect(listing.messages.length).toBe(2);
+    for (const job of terminal.filter((item) => item.state === 'SENT')) {
+      const message = listing.messages.find((item) =>
+        item.MessageID.includes(job.id),
+      );
+      if (!message) throw new Error('Expected SMTP capture missing.');
+      const capture = (await sinkJson(
+        `http://127.0.0.1:${sink.uiPort}/api/v1/message/${message.ID}`,
+      )) as { Text: string; To: { Address: string }[]; Attachments: unknown[] };
+      const recipient = await db.user.findUniqueOrThrow({
+        where: {
+          id: contacts.find((item) => item.id === job.recipientMembershipId)!
+            .userId,
+        },
+      });
+      expect(
+        capture.To.length === 1 && capture.To[0]!.Address === recipient.email,
+      ).toBe(true);
+      expect(
+        JSON.stringify(capture.Text.match(/https?:\/\/\S+/g)) ===
+          JSON.stringify(['http://127.0.0.1:4178/workspace']),
+      ).toBe(true);
+      expect(/token|Synthetic|Original statement/.test(capture.Text)).toBe(
+        false,
+      );
+      expect(capture.Attachments.length).toBe(0);
+    }
     await page.reload();
     await expect(
       requests.getByRole('heading', { name: 'Synthetic December request' }),
     ).toBeVisible();
-    const templates = page.getByRole('region', {
-      name: 'Templates',
-      exact: true,
-    });
     await templates
       .getByRole('button', { name: 'Synthetic Monthly', exact: true })
       .click();
@@ -184,6 +291,9 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       .fill('Changed source definition');
     await templates.getByRole('button', { name: 'Save template' }).click();
     await expect(templates.getByText('Template saved.')).toBeVisible();
+    await templates.getByRole('button', { name: 'Archive template' }).click();
+    await templates.getByRole('button', { name: 'Confirm archive' }).click();
+    await expect(templates.getByText('Template archived.')).toBeVisible();
     await page.reload();
     await expect(
       requests.getByText('Original statement · MISSING'),
@@ -292,7 +402,20 @@ test('mobile request UI retries one creation, preserves snapshots, edits and can
       ).status(),
     ).toBe(403);
   } finally {
-    await clearTestData(persistence);
-    await persistence.close();
+    try {
+      await runner.stop();
+    } finally {
+      transport.close();
+      try {
+        await stopSink(sink);
+        await cleanupSink(sink);
+      } finally {
+        try {
+          await clearTestData(persistence);
+        } finally {
+          await persistence.close();
+        }
+      }
+    }
   }
 });

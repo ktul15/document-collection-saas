@@ -1,6 +1,6 @@
 # Implementation checklist
 
-**Status:** Issue #1 architecture documentation merged in PR #13. Issue #2 workspace scaffold merged in PR #14 with validation recorded. Issue #3 PostgreSQL setup merged in PR #19. Issue #4 merged in PR #20. Issue #5 merged in PR #21. Issue #6 merged in PR #22. Issue #7 merged in PR #23. Issue #8 merged in PR #24. Issue #9 merged in PR #25 after successful PR and dev CI. Issue #10 completed clean setup/handoff in PR #26; M1 issues #1–#10 and milestone #1 are closed. Issues #28–#30 implement session APIs/CSRF, current-user workspaces, client membership constraints and security audits. Issue #31 implements workspace/member authorization on dev. Issue #32 adds client management locally pending review/delivery. Invitations, document workflows and job processing remain unimplemented. Architecture checkmarks below refer to documented decisions, not implemented runtime guarantees. GitHub issue/project state is authoritative for delivery status; close tasks only after review, merge, and recorded evidence.
+**Status (2026-12-31):** Read-only live GitHub inspection confirms M1/M2 and M3 #48–#58 closed; #59 remains open. M3 staff template/request/dashboard workflows, durable new-request mail and guarded demo fixtures are implemented. Combined exit evidence and current review/delivery gates are in [issue #59 validation](planning/m3/validation-issue-59.md); [M3 handoff](planning/m3/handoff.md) defines the M4 boundary. Historical issue-level entries below preserve implementation-time status and do not override live GitHub state. Architecture checkmarks describe decisions, not runtime guarantees.
 
 ## Architecture baseline — issue #1
 
@@ -40,8 +40,8 @@ Issue #5 model/workflow/evidence are in [data-model.md](data-model.md), [Prisma 
 
 Milestone-level delivery gates remain incomplete. M2 feature issues #16, #28–#37, #39 and #40 are closed as checked on 2026-12-28. Issue #38 records combined acceptance; review/user selection and actual PR CI/delivery are recorded in the current evidence. Historical issue-level checklists below preserve implementation-time gates; they do not override current GitHub status.
 
-- [ ] **M2 — Identity and client access:** Delivered auth/workspace/client/team/settings/audit UI, invitations, account-global reset, durable native SMTP delivery and guarded demo seeds. Combined isolation and SMTP-to-browser acceptance is recorded in [issue #38 evidence](planning/m2/validation-issue-38.md). Senior review and user selection of all fixes are complete; actual PR CI/delivery remain pending. Do not mark M2 Done yet.
-- [ ] **M3 — Requests:** Template editor, immutable request item snapshots, manual requests and idempotency, state transitions, activity/audit views, lists/details, and basic dashboard; add asynchronous new-request notifications to the M2 delivery foundation. Introduce required schema with each feature.
+- [x] **M2 — Identity and client access:** All milestone issues closed in live inspection; historical acceptance remains in [issue #38 evidence](planning/m2/validation-issue-38.md).
+- [ ] **M3 — Requests:** #48–#58 closed; staff template/request/dashboard screens/APIs, immutable snapshots, idempotency, cancellation, new-request mail and synthetic demo implemented. #59 combined verification is under review; user fix selection and actual PR CI/delivery remain gates. See [M3 handoff](planning/m3/handoff.md).
 - [ ] **M4 — Manual lifecycle:** Private development storage setup/verification, client portal, bounded validated private uploads/downloads, immutable versions, rejection/replacement, approval/completion, cancellation, storage/DB failure reconciliation, negative authorization and concurrent transition tests; extend asynchronous delivery with rejection notifications. Demonstrate the complete manual lifecycle before proceeding.
 - [ ] **M5 — Automation:** Monthly rules with durable cursors and duplicate prevention, extend the M2 durable delivery foundation for reminders, reminder eligibility, bounded retries and recovery, expiry/orphan maintenance execution, and operational visibility. Preserve at-least-once email limitations.
 - [ ] **M6 — Acceptance and handoff:** Close missing essentials; accessibility/responsive and security regressions; full lifecycle E2E and synthetic load results; CI/deployment configuration; README, API/data-model/decision documentation and portfolio evidence. Any live deployment requires separately authorized access; report unvalidated provider behavior.
@@ -92,3 +92,11 @@ Client UI, invitations, requests/files, worker eligibility integration and full 
 - [x] Mandatory senior review, user selection of all six fixes, regression verification and repeat review with no findings.
 - [ ] Actual PR CI inspection and merge/issue/project completion; final evidence is attached during delivery.
 - [ ] #33/#34 real invitation/reset producer eligibility and lifecycle integration (separate issues).
+
+## M3 exit — issue #59
+
+- [x] Combined HTTP lifecycle/isolation and mobile UI-to-native-SMTP acceptance implemented using existing guarded runners.
+- [x] Acceptance map preserves focused deterministic PostgreSQL concurrency, expiry, rollback and demo safety coverage.
+- [x] M4 private storage/portal/upload/review/completion and M5 automation boundaries documented.
+- [ ] Complete local integration/browser validation and mandatory senior review/user fix selection/recheck; record actual results in [issue #59 evidence](planning/m3/validation-issue-59.md).
+- [ ] User-owned staging, commits, pushes, PRs, actual CI inspection, merges and issue/project updates.

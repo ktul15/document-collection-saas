@@ -727,3 +727,257 @@ it('dashboard returns valid empty metrics and requires fresh owner/staff authori
   });
   expect((await (await http(f.owner.grant.token)).get(base)).status).toBe(401);
 });
+
+it('M3 exit combines preview, retry, immutable history, mutations and two-tenant/two-client denials through HTTP', async () => {
+  const f = await fixture();
+  const owner = await http(f.owner.grant.token);
+  const staff = await http(f.staff.grant.token);
+  const foreign = await http(f.outsider.grant.token);
+  const root = `/api/v1/organizations/${f.org.id}`;
+  const otherRoot = `/api/v1/organizations/${f.foreign.id}`;
+  const definition = {
+    name: 'Synthetic monthly',
+    items: [{ label: 'Statement' }, { label: 'Receipts' }],
+  };
+  const created = await owner.post(`${root}/templates`, definition);
+  expect(created.status).toBe(201);
+  const template = (
+    created.body as { template: { id: string; revision: number } }
+  ).template;
+  const preview = await staff.get(`${root}/templates/${template.id}`);
+  expect(preview.status).toBe(200);
+  const input = {
+    clientId: f.client.id,
+    templateId: template.id,
+    expectedTemplateRevision: template.revision,
+    title: 'Synthetic monthly request',
+    periodLabel: 'Synthetic period',
+    dueDate: '2020-01-01',
+  };
+  const first = await staff.post(`${root}/requests`, input, 'exit-retry');
+  expect(first.status).toBe(201);
+  const id = (first.body as { request: { id: string } }).request.id;
+  const original = await staff.get(`${root}/requests/${id}`);
+  expect(original.status).toBe(200);
+  expect(original.body).toMatchObject({
+    request: {
+      items: [
+        { label: 'Statement', order: 0 },
+        { label: 'Receipts', order: 1 },
+      ],
+    },
+  });
+  expect(
+    (await staff.post(`${root}/requests`, input, 'exit-retry')).body,
+  ).toEqual(first.body);
+  expect(
+    (
+      await staff.post(
+        `${root}/requests`,
+        { ...input, title: 'Changed intent' },
+        'exit-retry',
+      )
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await owner.patch(`${root}/templates/${template.id}`, {
+        ...definition,
+        expectedRevision: 1,
+        items: [{ label: 'Changed definition' }],
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await staff.post(`${root}/requests`, input, 'stale-preview')).status,
+  ).toBe(409);
+  expect(
+    (await owner.post(`${root}/templates/${template.id}/archive`)).status,
+  ).toBe(200);
+  expect((await staff.get(`${root}/requests/${id}`)).body).toEqual(
+    original.body,
+  );
+  expect(
+    (await staff.post(`${root}/requests`, input, 'exit-retry')).body,
+  ).toEqual(first.body);
+
+  const foreignClient = await f.db.client.create({
+    data: { organizationId: f.foreign.id, businessName: f.client.businessName },
+  });
+  const otherTemplateResponse = await foreign.post(
+    `${otherRoot}/templates`,
+    definition,
+  );
+  expect(otherTemplateResponse.status).toBe(201);
+  const otherTemplate = (
+    otherTemplateResponse.body as { template: { id: string } }
+  ).template;
+  const otherInput = {
+    ...input,
+    clientId: foreignClient.id,
+    templateId: otherTemplate.id,
+  };
+  const otherRequestResponse = await foreign.post(
+    `${otherRoot}/requests`,
+    otherInput,
+    'exit-retry',
+  );
+  expect(otherRequestResponse.status).toBe(201);
+  const otherId = (otherRequestResponse.body as { request: { id: string } })
+    .request.id;
+  for (const [api, base, clientId, ownId] of [
+    [staff, root, f.client.id, id],
+    [foreign, otherRoot, foreignClient.id, otherId],
+  ] as const) {
+    const list = await api.get(
+      `${base}/requests?search=Synthetic&clientId=${clientId}`,
+    );
+    expect(list.status).toBe(200);
+    expect(list.body).toMatchObject({ total: 1, items: [{ id: ownId }] });
+    const dashboard = await api.get(`${base}/dashboard`);
+    expect(dashboard.status).toBe(200);
+    expect(dashboard.body).toMatchObject({
+      counts: { open: 1, overdue: 1, completed: 0, pendingReview: 0 },
+      recentActivity: [{ entityId: ownId }],
+    });
+  }
+  // Staff belongs to both firms: mixing a valid organization and another firm's ID must still fail.
+  for (const [base, guessedId, guessedClient, guessedTemplate] of [
+    [root, otherId, foreignClient.id, otherTemplate.id],
+    [otherRoot, id, f.client.id, template.id],
+  ]) {
+    for (const url of [
+      `requests/${guessedId}`,
+      `requests/${guessedId}/activity`,
+      `requests?clientId=${guessedClient}`,
+      `clients/${guessedClient}/request-summary`,
+      `templates/${guessedTemplate}`,
+    ])
+      expect((await staff.get(`${base}/${url}`)).status).toBe(404);
+    expect(
+      (
+        await staff.patch(`${base}/requests/${guessedId}`, {
+          expectedRevision: 1,
+          instructions: 'Forbidden',
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await staff.post(`${base}/requests/${guessedId}/cancel`, {
+          expectedRevision: 1,
+          reason: 'Forbidden',
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await staff.post(
+          `${base}/requests`,
+          {
+            ...otherInput,
+            clientId: guessedClient,
+            templateId: guessedTemplate,
+          },
+          'guessed-create',
+        )
+      ).status,
+    ).toBe(404);
+  }
+  for (const actor of [f.contact, f.another]) {
+    const api = await http(actor.grant.token);
+    for (const url of [
+      'templates',
+      `templates/${template.id}`,
+      'requests?search=Synthetic',
+      `requests/${id}`,
+      `requests/${id}/activity`,
+      'dashboard',
+      `clients/${f.client.id}/request-summary`,
+      `clients/${f.secondClient.id}/request-summary`,
+    ])
+      expect((await api.get(`${root}/${url}`)).status).toBe(403);
+    expect((await api.post(`${root}/requests`, input)).status).toBe(403);
+    expect((await api.post(`${root}/templates`, definition)).status).toBe(403);
+    expect(
+      (
+        await api.patch(`${root}/requests/${id}`, {
+          expectedRevision: 1,
+          instructions: 'Forbidden',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await api.post(`${root}/requests/${id}/cancel`, {
+          expectedRevision: 1,
+          reason: 'Forbidden',
+        })
+      ).status,
+    ).toBe(403);
+  }
+  expect(
+    (
+      await staff.patch(`${root}/requests/${id}`, {
+        expectedRevision: 1,
+        dueDate: '2020-02-01',
+        instructions: 'Synthetic edit',
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await staff.patch(`${root}/requests/${id}`, {
+        expectedRevision: 1,
+        instructions: 'Stale',
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await staff.post(`${root}/requests/${id}/cancel`, {
+        expectedRevision: 2,
+        reason: 'Synthetic cancellation',
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await staff.patch(`${root}/requests/${id}`, {
+        expectedRevision: 3,
+        instructions: 'Terminal',
+      })
+    ).status,
+  ).toBe(409);
+  const activity = await staff.get(`${root}/requests/${id}/activity`);
+  expect(activity.status).toBe(200);
+  expect(activity.body).toMatchObject({
+    total: 3,
+    items: [
+      { action: 'request.cancelled' },
+      { action: 'request.updated' },
+      { action: 'request.created' },
+    ],
+  });
+  const dashboard = await staff.get(`${root}/dashboard`);
+  expect(dashboard.body).toMatchObject({
+    counts: { open: 0, overdue: 0, completed: 0, pendingReview: 0 },
+    upcoming: [],
+  });
+  expect(
+    (await staff.get(`${root}/clients/${f.client.id}/request-summary`)).body,
+  ).toMatchObject({ open: 0, outstandingItems: 0, earliestDueAt: null });
+  expect(await f.db.request.count()).toBe(2);
+  expect(await f.db.idempotencyRecord.count()).toBe(2);
+  await f.db.membership.update({
+    where: { id: f.staff.member.id },
+    data: { status: 'REVOKED' },
+  });
+  expect((await staff.get(`${root}/dashboard`)).status).toBe(404);
+  expect(
+    (await staff.post(`${root}/requests`, input, 'exit-retry')).status,
+  ).toBe(404);
+  expect((await staff.get(`${otherRoot}/requests/${otherId}`)).status).toBe(
+    200,
+  );
+});
