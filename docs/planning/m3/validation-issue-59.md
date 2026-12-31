@@ -26,14 +26,14 @@ Node v24.21.0 / npm 11.19.0; native PostgreSQL 18 and Mailpit v1.35.1 on macOS a
 - `npm run build`: passed; existing non-blocking Vite chunk-size warning.
 - `npm run prisma:validate`, `npm run prisma:generate`: passed; no persistence changes or migrations added.
 - `npm run test:integration`: passed (266 tests across 19 files), including clean/no-op migration replay and populated historical upgrade checks.
-- `npm run test:e2e`: execution pending.
+- `npm run test:e2e`: passed (12 Chromium cases, 19.4 seconds), including production builds and guarded browser/test-database cleanup.
 - `git diff --check` and focused Prettier check after documentation edits: passed.
 
-The marked local PostgreSQL cluster was initially stopped and started for these checks. `npm run db:prepare-tests` verified dedicated test/shadow resources. Integration/browser runs recreate only the marked disposable test schema and replay committed migrations; no development/demo reset or real demo reseed is performed. Captured mail stays private and owned test sinks are cleaned. No bearer-bearing artifacts are published.
+The marked local PostgreSQL cluster was initially stopped, started for these checks and restored to stopped afterward. `npm run db:prepare-tests` verified dedicated test/shadow resources. Integration/browser runs recreate only the marked disposable test schema and replay committed migrations; no development/demo reset or real demo reseed is performed. Captured mail stays private and owned test sinks are cleaned. No bearer-bearing artifacts are published.
 
 ## Review, boundaries and delivery
 
-Mandatory senior-code-reviewer review and user fix selection pending. No staging/commit readiness claim. Git/GitHub delivery remains user-owned; no mutations, actual PR CI inspection, merge, push, issue closure or project-card update are claimed.
+The senior-code-reviewer reviewed all six files and reported no blocking findings and two P3 suggestions: protect email setup failures with persistence cleanup, and assert both reordered snapshot items after source edit/archive. User fix selection is pending; no review fixes applied. No staging/commit readiness claim. Git/GitHub delivery remains user-owned; no mutations, actual PR CI inspection, merge, push, issue closure or project-card update are claimed.
 
 M4 #17/private storage, full own-client portal, upload/versioning, rejection/replacement, real approval/completion and file isolation remain explicit gates. M5 recurrence/reminders and M6 load/deployment remain deferred. Headless mobile Chromium is not physical-device/screen-reader certification. Native SMTP proves local transport only; at-least-once acceptance/acknowledgment and final-eligibility races remain.
 

@@ -98,5 +98,6 @@ Client UI, invitations, requests/files, worker eligibility integration and full 
 - [x] Combined HTTP lifecycle/isolation and mobile UI-to-native-SMTP acceptance implemented using existing guarded runners.
 - [x] Acceptance map preserves focused deterministic PostgreSQL concurrency, expiry, rollback and demo safety coverage.
 - [x] M4 private storage/portal/upload/review/completion and M5 automation boundaries documented.
-- [ ] Complete local integration/browser validation and mandatory senior review/user fix selection/recheck; record actual results in [issue #59 evidence](planning/m3/validation-issue-59.md).
+- [x] Local integration (266 tests) and Chromium (12 cases) validation passed.
+- [ ] Complete mandatory senior review/user fix selection/recheck; record actual results in [issue #59 evidence](planning/m3/validation-issue-59.md).
 - [ ] User-owned staging, commits, pushes, PRs, actual CI inspection, merges and issue/project updates.
