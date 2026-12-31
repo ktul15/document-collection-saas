@@ -98,9 +98,11 @@ Issue #53 adds scoped owner/staff request lists, snapshot detail, bounded safe r
 
 Issue #54 atomically queues generic request-available mail for active client members using the existing durable worker. Request creation returns `notification.status` (`QUEUED`, `NO_RECIPIENT`, or `EMAIL_UNAVAILABLE`); retries preserve the original receipt and do not duplicate jobs. Mail links to the authenticated `/workspace` landing; the full client request portal remains M4. Deploy `202612290001_new_request_notifications` explicitly before starting the updated API/worker. No new dependency, environment variable or service is required. See the [API contract](docs/api.md#new-request-notifications--issue-54) and [email guide](docs/development/email.md).
 
-## Synthetic M2 demo
+## Synthetic M2/M3 demo
 
-Run `npm run demo:setup` then `npm run demo:seed` with the marked cluster running. These explicit commands use a separate, guarded `document_collection_demo` database; repeating the seed preserves existing demo edits. `npm run demo:reset -- --confirm=document_collection_demo` deletes only demo application data before reseeding. Generated demo-only passwords stay in ignored private metadata. See [demo setup, login accounts and safety boundaries](docs/development/demo-data.md) for connection setup and repeat/reset behavior. No mail, sessions or bearer tokens are seeded; M3–M5 workflow data remains deferred.
+Run `npm run demo:setup` then `npm run demo:seed` with the marked cluster running. These explicit commands use a separate, guarded `document_collection_demo` database; repeating the seed preserves existing demo edits. `npm run demo:reset -- --confirm=document_collection_demo` deletes only demo application data before reseeding. Generated demo-only passwords stay in ignored private metadata. See [demo setup, login accounts and safety boundaries](docs/development/demo-data.md) for connection setup and repeat/reset behavior. No mail, sessions or bearer tokens are seeded.
+
+Issue #58 extends fresh seeds with four templates, six future/overdue/canceled requests and twelve MISSING item snapshots across both firms. Edited/archived templates preserve historical request definitions. Existing M2 demos remain unchanged on reseed; use the documented exact reset/reseed to restore the M3 baseline. Uploads, submissions, approval-driven completion and recurring rules remain M4/M5. See the [dataset and walkthrough](docs/development/demo-data.md#m3-walkthrough).
 
 ## Worker, restart, and shutdown
 

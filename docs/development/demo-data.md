@@ -1,4 +1,4 @@
-# Guarded M2 synthetic demo
+# Guarded synthetic demo (M2/M3)
 
 Issue #37 adds a **local-only**, disposable `document_collection_demo` database on the existing checkout-marked PostgreSQL 18 cluster (`127.0.0.1:55432`). Its separate `dcs_demo` owner has no superuser, CREATEDB, CREATEROLE, replication, bypass-RLS or inherited role privileges. Development, test and shadow databases are never seed/reset targets. Read [local PostgreSQL](local-postgresql.md) and [Prisma](prisma.md) first.
 
@@ -33,7 +33,7 @@ The API still needs a valid `CSRF_SECRET` and the normal origin settings from [R
 
 ## Dataset and accounts
 
-All emails use reserved `example.test`; all business names and notes clearly identify synthetic data. There are 2 organizations, 10 users, 4 clients, 11 memberships and 9 sanitized audit events. Stable UUIDs and timestamps make fresh fixture data repeatable; password salts are deliberately random. Organizations have reminders disabled. Memberships have ACTIVE/REVOKED states; an ACTIVE contact linked to an archived client has no accessible workspace (there is no separate archived membership enum).
+All emails use reserved `example.test`; all business names and notes clearly identify synthetic data. There are 2 organizations, 10 users, 4 clients, 11 memberships, 4 templates, 6 current template items, 6 requests, 12 request-item snapshots and 25 sanitized audit events. Stable UUIDs and timestamps make fresh fixture data repeatable; password salts are deliberately random. Organizations have reminders disabled. Memberships have ACTIVE/REVOKED states; an ACTIVE contact linked to an archived client has no accessible workspace (there is no separate archived membership enum).
 
 | Login email | Access |
 | --- | --- |
@@ -48,7 +48,20 @@ All emails use reserved `example.test`; all business names and notes clearly ide
 | `contact.revoked@example.test` | Revoked Northstar contact; login works, no workspace |
 | `contact.archived@example.test` | Active contact on archived Northstar client; login works, no workspace |
 
-Both firms have identically named Willow Bakery businesses to demonstrate tenant isolation. Northstar also has Willow Studio and Archived Willow. Audit history contains owner registration, client creation/archive and membership revocation with validated minimal metadata. These are synthetic fixture events, not evidence of actual invitation delivery. No sessions, invitations, reset tokens or notification jobs are seeded. No live bearer material, financial records, files, templates, requests or recurring rules are created; M3–M5 data remains deferred.
+Both firms have identically named Willow Bakery businesses to demonstrate tenant isolation. Northstar also has Willow Studio and Archived Willow. Audit history contains owner registration, client creation/archive and membership revocation with validated minimal metadata. These are synthetic fixture events, not evidence of actual invitation delivery. No sessions, invitations, reset tokens or notification jobs are seeded. No live bearer material, financial records, files, submissions, approvals, completed requests or recurring rules are created. Upload/version history, review and approval-driven completion remain M4; recurrence/reminders remain M5. Terminal-state fixtures in other integration tests do not represent a delivered completion workflow.
+
+## M3 walkthrough
+
+Sign in as either owner or staff and open Templates, Requests and Overview at `/workspace`:
+
+- Each tenant has an active **DEMO — Monthly bookkeeping** template at revision 2 with a revised sales-invoice requirement, and an archived **DEMO — Legacy bookkeeping** template.
+- Each tenant has one future OPEN request (January 2099), one overdue OPEN request (January 2026) and one CANCELLED request with a synthetic reason. Northstar spans Willow Bakery and Willow Studio; Southstar uses its own Willow Bakery. Matching names do not share tenant records.
+- Every request retains the original two ordered bank-statement/expense-receipt requirements and instructions, both MISSING, even though the active source template was edited and the legacy source archived. New requests from the active template preview its revised definition.
+- Before interactive edits, each dashboard has 2 open, 1 overdue, 0 completed and 0 pending-review requests/items, with 0/4 approved item progress across non-canceled requests. Each request detail has 0/2 approved items. Canceled requests do not inflate dashboard progress or overdue work.
+
+Dates are fixed for deterministic reset/reseed, using end-of-day in the workspace timezone. The example counts assume the clock is after February 1, 2026 and before January 31, 2099. Seed audit events describe synthetic creation, template edit/archive and cancellation; they do not claim actual API calls or email delivery. No idempotency receipts are seeded.
+
+An existing M2 dataset is deliberately **not upgraded by reseeding**: seed remains a no-op that preserves edits. To get M3 examples, stop the demo API/worker, preserve any wanted demo work, then use the exact reset/reseed commands below.
 
 ## Repeat and destructive reset
 
