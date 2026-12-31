@@ -10,7 +10,7 @@ Owner registration creates a user, organization, owner membership and hashed ses
 - Native PostgreSQL **18.x** tools: `postgres`, `initdb`, `pg_ctl`, `psql`, and `pg_isready`. See the [database guide](docs/development/local-postgresql.md) for installation and isolation boundaries. Docker/Compose is deferred.
 - Free local ports: **55432** (marked PostgreSQL cluster), **3001** (API), and **5173** (web). Browser tests separately require **4318/4178**. An occupied port fails instead of selecting another port or stopping an unrelated service.
 
-Validated on macOS arm64/PostgreSQL 18.1 and Ubuntu 24.04 CI/PostgreSQL 18.7. Other Node majors, Windows orchestration, and other platforms are not validated. Local SMTP is optional; see [email setup and queue contracts](docs/development/email.md). Private object storage arrives with M4. Neither is required for registration.
+Validated on macOS arm64/PostgreSQL 18.1 and Ubuntu 24.04 CI/PostgreSQL 18.7. Other Node majors, Windows orchestration, and other platforms are not validated. Local SMTP is optional; see [email setup and queue contracts](docs/development/email.md). Private object storage is opt-in through [M4 #17 setup](docs/development/storage.md). Neither is required for registration.
 
 ## Clean setup
 
@@ -103,6 +103,12 @@ Issue #54 atomically queues generic request-available mail for active client mem
 Run `npm run demo:setup` then `npm run demo:seed` with the marked cluster running. These explicit commands use a separate, guarded `document_collection_demo` database; repeating the seed preserves existing demo edits. `npm run demo:reset -- --confirm=document_collection_demo` deletes only demo application data before reseeding. Generated demo-only passwords stay in ignored private metadata. See [demo setup, login accounts and safety boundaries](docs/development/demo-data.md) for connection setup and repeat/reset behavior. No mail, sessions or bearer tokens are seeded.
 
 Issue #58 extends fresh seeds with four templates, six future/overdue/canceled requests and twelve MISSING item snapshots across both firms. Edited/archived templates preserve historical request definitions. Existing M2 demos remain unchanged on reseed; use the documented exact reset/reseed to restore the M3 baseline. Uploads, submissions, approval-driven completion and recurring rules remain M4/M5. See the [dataset and walkthrough](docs/development/demo-data.md#m3-walkthrough).
+
+## Private development storage
+
+Issue #17 adds a native MinIO setup and server-side S3 streaming adapter. Run `npm run storage:install`, `npm run storage:setup`, then `npm run storage:start` in a separate terminal; Ctrl+C stops only that foreground service. Run `npm run storage:check` from another terminal. Setup preserves existing objects and uses private generated credentials. Development/test/demo have separate data, credentials and fixed loopback ports. See [storage setup, configuration, guarded reset and verification](docs/development/storage.md).
+
+`npm run test:storage` runs the real isolated native storage checks after installation. It is separate from database integration and the default deterministic suites. File upload/download routes, application authorization, signature validation and durable database/object reconciliation belong to subsequent M4 issues; configuring storage does not expose file workflows. No database migration is introduced.
 
 ## Worker, restart, and shutdown
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
+import { parseStorage, type StorageConfig } from './storage.js';
 import { parseEmail, type EmailConfig } from './email.js';
 
 export class ConfigurationError extends Error {
@@ -109,6 +110,7 @@ const schema = z
 
 export interface RuntimeConfig {
   email: EmailConfig;
+  storage: StorageConfig;
   csrfSecret: string;
   sessionTtlSeconds: number;
   environment: 'development' | 'test' | 'production';
@@ -124,6 +126,8 @@ export interface RuntimeConfig {
 export function parseConfiguration(
   environment: Record<string, string | undefined>,
 ): RuntimeConfig {
+  const storage = parseStorage(environment);
+  if (storage.fields.length) throw new ConfigurationError(storage.fields);
   const email = parseEmail(environment);
   if (email.fields.length) throw new ConfigurationError(email.fields);
   const result = schema.safeParse(environment);
@@ -143,6 +147,7 @@ export function parseConfiguration(
     ]);
   return {
     email: email.config,
+    storage: storage.config,
     csrfSecret: value.CSRF_SECRET,
     sessionTtlSeconds: value.SESSION_TTL_SECONDS,
     environment: value.NODE_ENV,

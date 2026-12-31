@@ -4,6 +4,7 @@ export default defineConfig({
     exclude: [
       ...configDefaults.exclude,
       'tests/integration/**',
+      'tests/storage-native.test.ts',
       'tests/e2e/**',
     ],
   },

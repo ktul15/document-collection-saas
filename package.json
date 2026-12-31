@@ -30,7 +30,7 @@
     "demo:setup": "node infra/postgres/demo.js setup",
     "demo:seed": "node infra/postgres/demo.js seed",
     "demo:reset": "node infra/postgres/demo.js reset",
-    "test:infra": "node --test infra/postgres/*.test.js infra/email/*.test.js",
+    "test:infra": "node --test infra/postgres/*.test.js infra/email/*.test.js infra/storage/*.test.js",
     "worker": "npm run worker --workspace @document-collection/api",
     "start:worker": "npm run start:worker --workspace @document-collection/api",
     "db:prepare-tests": "node infra/postgres/prisma.js prepare",
@@ -50,7 +50,13 @@
     "email:status": "node infra/email/local-email.js status",
     "email:stop": "node infra/email/local-email.js stop",
     "email:cleanup": "node infra/email/local-email.js cleanup",
-    "email:queue": "npm exec --workspace @document-collection/api -- tsx src/modules/notifications/status.ts"
+    "email:queue": "npm exec --workspace @document-collection/api -- tsx src/modules/notifications/status.ts",
+    "storage:install": "node infra/storage/local-storage.js install",
+    "storage:setup": "node infra/storage/local-storage.js setup",
+    "storage:start": "node infra/storage/local-storage.js start",
+    "storage:check": "node infra/storage/local-storage.js check",
+    "storage:reset": "node infra/storage/local-storage.js reset",
+    "test:storage": "npm exec --workspace @document-collection/api -- vitest run --config vitest.storage.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
