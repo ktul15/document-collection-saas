@@ -8,6 +8,7 @@ export type LogEvent =
   | 'api.started'
   | 'api.server_error'
   | 'worker.idle'
+  | 'upload.cleanup_failed'
   | 'idempotency.cleanup_failed'
   | 'delivery.disabled'
   | 'delivery.started'

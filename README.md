@@ -96,7 +96,17 @@ Issue #53 adds scoped owner/staff request lists, snapshot detail, bounded safe r
 
 ## Own-client portal query API
 
-Issue #61 adds authenticated CLIENT-only `/api/v1/organizations/:orgId/portal/requests`, `/portal/requests/:requestId` and `/portal/home` GETs. Membership-derived client scope protects lists, literal search, bounded pages, detail and counts. Responses show ordered snapshot instructions, persisted progress, separate outstanding/pending-review counts, correction feedback and terminal history. Archived clients and revoked access are checked on every call. Staff routes retain their existing policies. No new migration, dependency, environment setting or service is required. Portal UI and upload/history/download routes remain separate work; see the [portal API contract](docs/api.md#own-client-request-portal-queries--issue-61).
+Issue #61 adds authenticated CLIENT-only `/api/v1/organizations/:orgId/portal/requests`, `/portal/requests/:requestId` and `/portal/home` GETs. Membership-derived client scope protects lists, literal search, bounded pages, detail and counts. Responses show ordered snapshot instructions, persisted progress, separate outstanding/pending-review counts, correction feedback and terminal history. Archived clients and revoked access are checked on every call. Staff routes retain their existing policies. No new migration, dependency, environment setting or service is required. Portal UI and history/download routes remain separate work; #62 adds the upload route below; see the [portal API contract](docs/api.md#own-client-request-portal-queries--issue-61).
+
+## Client upload API
+
+Issue #62 adds CLIENT-only multipart uploads with matching PDF/JPEG/PNG signatures,
+bounded streaming, immutable versions and `If-Match` item revision checks. Uploads
+require enabled private storage, explicit deployment of the new reservation
+migration, and the worker for durable failure cleanup. Per-user/tenant traffic
+budgets reserve bytes atomically before receiving files. See the [upload API and
+settings](docs/api.md#bounded-client-uploads--issue-62). Use synthetic files only;
+malware scanning, portal upload UI, downloads and review routes remain separate work.
 
 ## New-request notifications
 
@@ -112,7 +122,7 @@ Issue #58 extends fresh seeds with four templates, six future/overdue/canceled r
 
 Issue #17 adds a native MinIO setup and server-side S3 streaming adapter. Run `npm run storage:install`, `npm run storage:setup`, then `npm run storage:start` in a separate terminal; Ctrl+C stops only that foreground service. Run `npm run storage:check` from another terminal. Setup preserves existing objects and uses private generated credentials. Development/test/demo have separate data, credentials and fixed loopback ports. See [storage setup, configuration, guarded reset and verification](docs/development/storage.md).
 
-`npm run test:storage` runs the real isolated native storage checks after installation. It is separate from database integration and the default deterministic suites. File upload/download routes, application authorization, signature validation and durable database/object reconciliation belong to subsequent M4 issues; configuring storage does not expose file workflows. No database migration is introduced.
+`npm run test:storage` runs the real isolated native storage checks after installation. It is separate from database integration and the default deterministic suites. Issue #62 adds the upload route, signature validation and durable intent cleanup described above, requiring its additive migration. Download/history routes remain separate M4 work. Storage-only verification does not replace application isolation tests.
 
 ## Worker, restart, and shutdown
 

@@ -3,6 +3,24 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from '../runtime/logger.js';
 
 const errors = {
+  UPLOAD_INVALID: {
+    status: 422,
+    message: 'Send exactly one nonempty file part named file.',
+  },
+  UPLOAD_TYPE: {
+    status: 415,
+    message:
+      'Use a matching PDF, JPEG or PNG filename, media type and signature.',
+  },
+  UPLOAD_TIMEOUT: {
+    status: 408,
+    message: 'Upload timed out. Refresh the request before retrying.',
+  },
+  UPLOAD_FAILED: {
+    status: 503,
+    message:
+      'Upload could not be confirmed. Refresh request details before retrying.',
+  },
   REQUEST_CONFLICT: {
     status: 409,
     message:

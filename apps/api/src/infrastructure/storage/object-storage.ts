@@ -48,6 +48,10 @@ export function createObjectStorage(config: StorageConfig) {
         maxAttempts: 1,
         requestChecksumCalculation: 'WHEN_REQUIRED',
         requestHandler: new NodeHttpHandler({
+          // An early conditional rejection can leave an aborted streaming socket
+          // unsafe to reuse. Bound sockets and close them after each operation.
+          httpAgent: { keepAlive: false, maxSockets: 8 },
+          httpsAgent: { keepAlive: false, maxSockets: 8 },
           connectionTimeout: Math.min(config.timeoutMs, 2000),
           socketTimeout: config.timeoutMs,
         }),
@@ -179,6 +183,27 @@ export function createObjectStorage(config: StorageConfig) {
           mediaType: result.ContentType,
         };
       });
+    },
+    // Cleanup must fence late conditional PUTs, not merely delete an absent key.
+    // This unconditional atomic write wins over an earlier file commit; a later
+    // If-None-Match file commit sees this permanent zero-byte marker and fails.
+    // Only durably claimed, unreferenced intents may call this operation.
+    async retire(key: string) {
+      const { config, client } = enabled();
+      validateKey(key);
+      await operation((abortSignal) =>
+        client.send(
+          new PutObjectCommand({
+            Bucket: config.bucket,
+            Key: key,
+            Body: Buffer.alloc(0),
+            ContentLength: 0,
+            ContentType: 'application/octet-stream',
+            Metadata: { 'dcs-retired': 'true' },
+          }),
+          { abortSignal },
+        ),
+      );
     },
     async delete(key: string) {
       const { config, client } = enabled();

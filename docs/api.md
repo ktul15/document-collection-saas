@@ -470,3 +470,110 @@ Home example (all counts are server-derived):
 ```
 
 Home request counts include completed/cancelled history; overdue and all item counts cover OPEN requests only. Due-date bounds cover all OPEN requests including overdue dates, or both null when none exist. Empty clients return zero counts and null bounds. Two contacts mapped to the same client observe the latest committed state on subsequent reads; reads do not mutate data or hold producer locks. Upload/review producers must use ADR 0008 when implemented. No new migration, dependency, environment setting or service is required; existing migrations including #60 must already be applied. Portal UI, uploads and submission history/download endpoints remain separate issues.
+
+## Bounded client uploads — issue #62
+
+`POST /api/v1/organizations/:orgId/requests/:requestId/items/:itemId/submissions`
+requires an authenticated active CLIENT contact for the item's own active client,
+exact configured `Origin`, valid session-bound `X-CSRF-Token`, and
+`If-Match: "<itemRevision>"` from the authoritative portal detail response. No query
+parameters are accepted. Send `multipart/form-data` with exactly one file part
+named `file`, no fields, and no content encoding. PDF (`.pdf`, `application/pdf`),
+JPEG (`.jpg`/`.jpeg`, `image/jpeg`) and PNG (`.png`, `image/png`) must match their
+leading binary signatures. A signature check does not detect malware. Use only
+synthetic demonstration files.
+
+The file cap is `STORAGE_MAX_FILE_BYTES` (default 20 MiB, configurable downward).
+Framing has an additional 16 KiB total allowance. Busboy 1.6 rejects multipart
+headers over 16 KiB and retains only the first 1999 header pairs; remaining pairs
+are ignored within that byte bound. Part names must exactly equal `file`; fields
+and additional files are rejected. These bounds are independent of the file cap. Parsing starts only after Origin/CSRF, role, own-client resource,
+state and budget authorization. A private mode-600 temporary file is immediately
+unlinked and streamed with backpressure, so memory does not grow with file size
+and process crashes leave no named spool file. Storage receives the exact length
+and a random immutable key; filename metadata strips paths/control characters.
+No file contents, private keys or storage URLs are returned or logged.
+
+Only OPEN requests with MISSING/REJECTED items accept uploads. Publication locks
+User → Organization → Request → Item → Intent, rechecks fresh authority/state,
+creates an immutable numbered submission, sets current identity/PENDING_REVIEW,
+increments item/request revisions, commits the intent and appends an empty-metadata
+`submission.uploaded` audit in one transaction. External file I/O is outside
+retryable transactions. OWNER/STAFF uploads are forbidden. Old rejected versions
+and feedback remain untouched. Response:
+
+```json
+{
+  "submission": {
+    "id": "submission-uuid",
+    "version": 1,
+    "status": "PENDING_REVIEW",
+    "submittedAt": "2026-12-31T12:00:00.000Z"
+  },
+  "itemRevision": 2,
+  "requestRevision": 2
+}
+```
+
+Errors use the common envelope: `401` authentication, `403` CSRF/role, `404`
+inaccessible tenant/client/resource, `409 REQUEST_CONFLICT` stale revision/state,
+`413 BODY_TOO_LARGE`, `415 UPLOAD_TYPE`/`UNSUPPORTED_ENCODING`, `422`
+validation/`UPLOAD_INVALID`, `408 UPLOAD_TIMEOUT`, `429 RATE_LIMITED`, and `503`
+disabled storage/`UPLOAD_FAILED`. Refresh portal details after a conflict, timeout,
+lost response or uncertain failure; never blindly start a replacement with a new
+revision. Replaying the same item revision cannot create another successful
+version. Request revision changes also make existing staff edits stale.
+
+Admission settings are validated positive integers in both processes:
+
+| Variable | Default | Maximum |
+|---|---:|---:|
+| `UPLOAD_TIMEOUT_MS` (body receive deadline) | 60000 | 120000 |
+| `UPLOAD_PROCESS_CONCURRENCY` | 4 | 64 |
+| `UPLOAD_USER_CONCURRENCY` (account-wide) | 2 | 64 |
+| `UPLOAD_TENANT_CONCURRENCY` | 8 | 256 |
+| `UPLOAD_USER_ATTEMPTS_PER_HOUR` | 30 | 10000 |
+| `UPLOAD_TENANT_ATTEMPTS_PER_HOUR` | 300 | 100000 |
+| `UPLOAD_USER_BYTES_PER_HOUR` | 104857600 | 2147483647 |
+| `UPLOAD_TENANT_BYTES_PER_HOUR` | 1073741824 | 2147483647 |
+
+User/organization row locks serialize durable reservations across API processes.
+Each admitted attempt reserves the full configured file cap. Successful commit
+reduces it to actual bytes. Rolling-hour attempt counts include failed admitted
+attempts; unauthorized/pre-admission denials do not consume this allowance.
+Byte usage includes all unresolved reservations, regardless of age, plus successful
+bytes admitted in the last hour. These are traffic budgets, not a total-retention
+quota. Cleanup releases failed reservation bytes only after confirmed object
+retirement. Choose budgets at least as large as the file cap to permit an upload.
+Process slots bound parsing, disk usage and external writes; durable UPLOADING
+intents enforce shared user/tenant concurrency until commit, abandonment or expiry.
+
+The storage-enabled worker runs bounded cleanup every 60 seconds, even with email
+disabled. Ten-minute upload leases exceed the maximum receive + storage deadlines;
+expired crashed producers become cleanup-eligible, then are claimed with rotating
+three-minute cleanup leases. Failed retirements retry after 60 seconds indefinitely,
+preserving the key and reserved bytes and emitting a safe cleanup-failure event. Claims/acknowledgements exclude referenced
+submissions; uncertain database commits are never cleaned unconditionally.
+
+Cleanup atomically replaces failed-upload bytes with a permanent empty marker at
+the same reserved key, rather than deleting an absent key and forgetting it. If a
+late file PUT commits first, retirement replaces it; if retirement commits first,
+the file's `If-None-Match: *` fails. Only acknowledged retirement permits the intent
+to become DELETED and release its reservation. A lost retirement acknowledgement
+is retried safely. DELETED means document bytes have been retired; the zero-byte
+marker and its intent are retained. No settling-time assumption is needed.
+Use an unversioned bucket with atomic conditional writes (verified locally with
+native MinIO); do not configure a lifecycle rule or manual deletion that removes
+these markers while producers might remain in flight. Versioned-bucket erasure
+and provider-specific lifecycle provisioning are outside this local setup.
+Run the worker with the same database/storage settings as the API. Monitoring
+`upload.cleanup_failed` and pending intents is necessary; storage-disabled workers
+do not clean objects. Shutdown stops admitting cleanup claims and drains only the currently claimed
+operation before closing storage and DB.
+
+Requires explicit deployment of the additive upload-reservation migration and the
+private native service from [storage setup](development/storage.md). No startup
+migration, UI, download/history API or review API is introduced here. Database
+readiness remains a connectivity probe. Configure an ingress body limit at least
+file cap + 16 KiB and compatible request deadlines when deploying; no external
+proxy or deployment is configured by this change.

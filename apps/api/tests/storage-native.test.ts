@@ -214,3 +214,27 @@ it('cancels stalled upload sources and sanitizes download deadline failures', as
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+it('atomically retires existing or absent keys and blocks later conditional uploads', async () => {
+  const bytes = Buffer.from('%PDF-1.7\nDEMO — NOT REAL FINANCIAL DATA');
+  for (const existing of [false, true]) {
+    const key = newStorageKey();
+    keys.push(key);
+    if (existing)
+      await storage.put(
+        key,
+        Readable.from([bytes]),
+        bytes.length,
+        'application/pdf',
+      );
+    await storage.retire(key);
+    await storage.retire(key);
+    const retired = await storage.get(key);
+    const chunks: Buffer[] = [];
+    for await (const chunk of retired.body) chunks.push(chunk as Buffer);
+    expect(retired.size).toBe(0);
+    expect(Buffer.concat(chunks)).toEqual(Buffer.alloc(0));
+    await expect(
+      storage.put(key, Readable.from([bytes]), bytes.length, 'application/pdf'),
+    ).rejects.toMatchObject({ code: 'STORAGE_CONFLICT' });
+  }
+});

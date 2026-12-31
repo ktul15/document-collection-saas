@@ -12,6 +12,14 @@ const eventSchema = z
     z
       .object({
         ...identity,
+        action: z.literal('submission.uploaded'),
+        entityType: z.literal('SUBMISSION'),
+        metadata: emptyMetadata,
+      })
+      .strict(),
+    z
+      .object({
+        ...identity,
         action: z.enum([
           'request.created',
           'request.updated',

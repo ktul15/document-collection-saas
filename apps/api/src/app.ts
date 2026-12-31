@@ -1,3 +1,5 @@
+import { submissionRoutes } from './modules/submissions/routes.js';
+import type { UploadService } from './modules/submissions/upload-service.js';
 import { requestRoutes } from './modules/requests/routes.js';
 import type { RequestService } from './modules/requests/request-service.js';
 import { templateRoutes } from './modules/templates/routes.js';
@@ -30,6 +32,7 @@ interface AppDependencies {
   sessions: SessionService;
   organizations: OrganizationService;
   clients: ClientService;
+  uploads?: UploadService;
   templates?: TemplateService;
   requests?: RequestService;
   invitations?: InvitationService;
@@ -46,6 +49,7 @@ export function createApp({
   organizations,
   clients,
   templates,
+  uploads,
   requests,
   invitations,
   resets,
@@ -65,7 +69,12 @@ export function createApp({
         callback(null, !origin || origin === config.appOrigin);
       },
       credentials: true,
-      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
+      allowedHeaders: [
+        'Content-Type',
+        'X-CSRF-Token',
+        'Idempotency-Key',
+        'If-Match',
+      ],
       exposedHeaders: ['X-Request-Id'],
       methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
@@ -83,6 +92,7 @@ export function createApp({
     authRoutes(registerOwner, sessions, config, logger, security, resets),
   );
   if (invitations) api.use(invitationRoutes(invitations, security));
+  if (uploads) api.use('/organizations', submissionRoutes(uploads, security));
   if (requests) api.use('/organizations', requestRoutes(requests, security));
   if (templates) api.use('/organizations', templateRoutes(templates, security));
   api.use('/organizations', clientRoutes(clients, security));

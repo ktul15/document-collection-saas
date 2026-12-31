@@ -397,6 +397,7 @@ enum UploadIntentState {
 }
 
 model UploadIntent {
+  reservedBytes  Int               @default(20971520) @map("reserved_bytes")
   id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organizationId String            @map("organization_id") @db.Uuid
   clientId       String            @map("client_id") @db.Uuid
@@ -421,6 +422,8 @@ model UploadIntent {
   @@index([state, nextAttemptAt, id], map: "upload_intents_cleanup_idx")
   @@index([state, leaseExpiresAt, id], map: "upload_intents_lease_idx")
   @@index([state, expiresAt, id], map: "upload_intents_expiry_idx")
+  @@index([uploaderId, createdAt], map: "upload_intents_user_created_idx")
+  @@index([organizationId, createdAt], map: "upload_intents_org_created_idx")
   @@map("upload_intents")
 }
 

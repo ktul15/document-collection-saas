@@ -1,3 +1,6 @@
+import { createObjectStorage } from './infrastructure/storage/object-storage.js';
+import { createUploadService } from './modules/submissions/upload-service.js';
+import { defaultUploadConfig } from './config/uploads.js';
 import { createRequestService } from './modules/requests/request-service.js';
 import { createTemplateService } from './modules/templates/template-service.js';
 import { createPasswordResetService } from './modules/auth/password-reset-service.js';
@@ -21,10 +24,13 @@ export async function startApi() {
   const logger = createLogger('api');
   let database: ReturnType<typeof createDatabase> | undefined;
   const server = createServer();
+  let storage: ReturnType<typeof createObjectStorage> | undefined;
   try {
     const config = loadConfiguration();
     database = createDatabase(config, logger);
     const connection = database;
+    storage = createObjectStorage(config.storage);
+    const objects = storage;
     const passwordWork = createPasswordWork();
     const shutdown = createShutdown({
       logger,
@@ -39,11 +45,13 @@ export async function startApi() {
             server.closeIdleConnections();
           });
         }
+        objects.close();
         await connection.close();
       },
       forceClose: () => server.closeAllConnections(),
     });
-    server.requestTimeout = 15000;
+    server.requestTimeout =
+      (config.uploads ?? defaultUploadConfig).UPLOAD_TIMEOUT_MS + 5000;
     server.headersTimeout = 10000;
     server.keepAliveTimeout = 5000;
     server.on(
@@ -70,6 +78,12 @@ export async function startApi() {
         clients: createClientService(database.client),
         templates: createTemplateService(database.client),
         requests: createRequestService(database.client, config.email),
+        uploads: createUploadService(
+          database.client,
+          objects,
+          config.storage,
+          config.uploads ?? defaultUploadConfig,
+        ),
         invitations: createInvitationService(
           database.client,
           config,
@@ -97,6 +111,7 @@ export async function startApi() {
   } catch (error) {
     server.closeAllConnections();
     if (server.listening) server.close();
+    storage?.close();
     if (database) await database.close().catch(() => undefined);
     startupFailure(error, logger);
   }

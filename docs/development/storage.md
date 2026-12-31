@@ -1,6 +1,6 @@
 # Private local storage — issue #17
 
-Use synthetic documents only, visibly marked “DEMO — NOT REAL FINANCIAL DATA.” This establishes private S3-compatible storage for M4; it does not deliver submission routes, application authorization or reconciliation. Docker and paid/remote services are not required or selected.
+Use synthetic documents only, visibly marked “DEMO — NOT REAL FINANCIAL DATA.” This establishes private S3-compatible storage for M4; issue #62 adds submission uploads, application authorization and bounded durable cleanup; see the [upload contract](../api.md#bounded-client-uploads--issue-62). Docker and paid/remote services are not required or selected.
 
 ## Native service and lifecycle
 
@@ -42,11 +42,20 @@ Setup writes `.local/storage/<lane>/connection.env`, preserving generated creden
 | `STORAGE_TIMEOUT_MS` | Integer 100–120000, default 30000; total operation deadline, including stream consumption. |
 | `STORAGE_MAX_FILE_BYTES` | Integer 1–20971520, default 20 MiB. May lower the MVP cap. |
 
-API and worker validate enabled configuration at startup. No connection is opened on module import. The internal `createObjectStorage(config.storage)` factory owns a bounded S3 client; callers must close it after operations/streams drain. Its `check` verifies authenticated bucket access; HTTP readiness remains the existing database-only contract because no file routes are wired yet. Disabled operations throw `STORAGE_UNAVAILABLE`, rather than pretending to persist files. Current nonexistent file routes remain 404 even when enabled; future routes must map disabled storage to an explicit unavailable response.
+API and worker validate enabled configuration at startup. No connection is opened on module import. The internal `createObjectStorage(config.storage)` factory owns a bounded S3 client; callers must close it after operations/streams drain. The client uses bounded non-keepalive HTTP/HTTPS agents (eight sockets per
+protocol) so aborted conditional uploads cannot poison a subsequent operation.
+This trades connection reuse for predictable failure isolation. Its `check` verifies authenticated bucket access; HTTP readiness remains the existing database-only contract and does not verify storage health. Disabled operations throw `STORAGE_UNAVAILABLE`, rather than pretending to persist files. The #62 upload route maps disabled storage to 503; download/history APIs remain separate work.
 
 ## Adapter boundary for subsequent M4 issues
 
-`newStorageKey()` returns a random UUID key with no filename or tenant metadata. `put(key, readable, size, mediaType)` requires a known positive bounded size and PDF/JPEG/PNG declared type, enforces exact byte count with backpressure, and uses conditional create (`If-None-Match: *`) so historical bytes cannot be overwritten. Streaming errors cancel the request; no automatic retries replay a consumed body. `get(key)` returns a readable, length and type; callers must consume or destroy the readable. Transport errors use safe codes, including errors after headers. `delete(key)` is idempotent and intended only for a service that has already established cleanup eligibility. `close()` releases sockets.
+`newStorageKey()` returns a random UUID key with no filename or tenant metadata. `put(key, readable, size, mediaType)` requires a known positive bounded size and PDF/JPEG/PNG declared type, enforces exact byte count with backpressure, and uses conditional create (`If-None-Match: *`) so historical bytes cannot be overwritten. Streaming errors cancel the request; no automatic retries replay a consumed body. `get(key)` returns a readable, length and type; callers must consume or destroy the readable. Transport errors use safe codes, including errors after headers. `retire(key)` atomically writes a permanent zero-byte marker to an eligible
+unreferenced key. Uploads use conditional creation, so delayed file writes cannot
+overwrite the marker. Cleanup marks the durable intent DELETED only after this
+acknowledgement; failed/lost acknowledgements retry while retaining reserved
+bytes. This requires an unversioned bucket and atomic conditional-write semantics.
+Do not expire/delete retirement markers through a bucket lifecycle rule.
+`delete(key)` remains an internal idempotent primitive for isolated test teardown;
+application upload cleanup uses retirement rather than bare deletion. `close()` releases sockets.
 
 The adapter is trusted infrastructure, not an authorization boundary. #62/#64 must freshly authorize the tenant/client/request/item/version before object access, validate actual signatures, stream safe attachments and avoid disclosing keys. Keys may be reserved and stored in durable intents before upload. All external storage I/O stays outside retryable database transactions. A failed or uncertain put/DB commit is not a submission success: #62/#63 must use the reserved key, durable intent, fencing and bounded reconciliation to delete only eligible unreferenced objects. Do not add unconditional delete-on-error that could remove a previously committed object. #60 owns persistence; #65 owns current-version review and atomic completion. No cross-tenant application download or DB-compensation acceptance is claimed by #17's storage-only tests.
 

@@ -1,3 +1,5 @@
+import { createObjectStorage } from '../infrastructure/storage/object-storage.js';
+import { createUploadCleanup } from '../modules/submissions/upload-cleanup.js';
 import { requestDeliveryEligible } from '../modules/requests/request-notifications.js';
 import { createIdempotencyCleanup } from '../modules/requests/idempotency-cleanup.js';
 import { resetDeliveryEligible } from '../modules/auth/password-reset-store.js';
@@ -23,11 +25,17 @@ export async function startWorker(
 ) {
   const logger = createLogger('worker');
   let database: ReturnType<typeof createDatabase> | undefined;
+  let storage: ReturnType<typeof createObjectStorage> | undefined;
   let shutdown: ReturnType<typeof createShutdown> | undefined;
   try {
     const config = loadConfiguration();
     database = createDatabase(config, logger);
     const connection = database;
+    storage = createObjectStorage(config.storage);
+    const objects = storage;
+    const uploads = config.storage.enabled
+      ? createUploadCleanup(connection.client, objects, logger)
+      : undefined;
     const runner = config.email.enabled
       ? createDeliveryRunner(
           connection,
@@ -51,8 +59,9 @@ export async function startWorker(
       async close() {
         clearInterval(idle);
         try {
-          await Promise.all([runner?.stop(), cleanup.stop()]);
+          await Promise.all([runner?.stop(), cleanup.stop(), uploads?.stop()]);
         } finally {
+          objects.close();
           await connection.close();
         }
       },
@@ -60,6 +69,8 @@ export async function startWorker(
         clearInterval(idle);
         runner?.forceClose();
         cleanup.forceClose();
+        uploads?.forceClose();
+        objects.close();
       },
     });
     // Handle signals during the bounded startup probe as well as the idle state.
@@ -74,6 +85,7 @@ export async function startWorker(
     }
     if (shutdown.isShuttingDown()) return;
     cleanup.start();
+    uploads?.start();
     if (runner) {
       runner.start();
       logger('info', 'delivery.started');
@@ -81,7 +93,10 @@ export async function startWorker(
   } catch (error) {
     if (!shutdown?.isShuttingDown()) startupFailure(error, logger);
     if (shutdown) await shutdown.stop();
-    else if (database) await database.close().catch(() => undefined);
+    else {
+      storage?.close();
+      if (database) await database.close().catch(() => undefined);
+    }
   }
 }
 

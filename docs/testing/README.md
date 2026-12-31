@@ -106,3 +106,19 @@ Issue #36 review regressions exercise focus/visibility/poll draft preservation w
 The combined suites retain role, two-tenant/two-client, archived/disabled/revoked access, CSRF, token races, last-owner protection, reset/login concurrency, account-global recovery, audit isolation and worker lease/retry coverage. See the [acceptance map and actual results](../planning/m2/validation-issue-38.md).
 
 `test:e2e` now also requires installed native Mailpit. The M2 exit case starts its own guarded sink on loopback 11025/18025 under the existing exclusive test-database lock, submits real client invitation/reset forms, runs the real delivery runner with production eligibility handlers, and opens the links read from captured SMTP mail. It verifies persisted consumption, terminal payload purge, session invalidation, fresh login and revoked access. The sink is stopped/cleaned in finally; no captured mail is published. Other browser cases retain their synthetic issuance/encrypted-job inspection approach; there is no continuously running browser worker. Source/compiled worker process recovery remains integration coverage.
+
+## Bounded upload acceptance — issue #62
+
+`npm run test:unit` includes multipart signature/extension/MIME checks, exact-cap,
+malformed/extra parts, framing limits, timeout and abort tests with an unlinked
+private spool. `npm run test:integration` exercises the authenticated route against
+real PostgreSQL with a controlled streaming storage adapter: immutable replacement,
+tenant/client/role/state denials, CSRF-before-reservation, competing contacts,
+publication lock-wait authority/state/session-expiry changes, each atomic traffic
+budget (including account-wide cross-organization use and rolling-hour expiry), storage and
+real audit-trigger failures, fenced retirement retry, shutdown admission and
+crashed-intent recovery. Focused tests additionally cover a delayed remote PUT
+finishing after its timeout and spool initialization failures.
+`npm run test:storage` separately verifies the real native private adapter and its
+failure/deadline behavior. No new UI flow or browser test is added by #62. This is
+synthetic local acceptance, not malware detection or production certification.

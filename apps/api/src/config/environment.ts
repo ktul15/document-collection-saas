@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
+import { uploadSettings, type UploadConfig } from './uploads.js';
 import { parseStorage, type StorageConfig } from './storage.js';
 import { parseEmail, type EmailConfig } from './email.js';
 
@@ -109,6 +110,7 @@ const schema = z
   });
 
 export interface RuntimeConfig {
+  uploads?: UploadConfig;
   email: EmailConfig;
   storage: StorageConfig;
   csrfSecret: string;
@@ -126,6 +128,11 @@ export interface RuntimeConfig {
 export function parseConfiguration(
   environment: Record<string, string | undefined>,
 ): RuntimeConfig {
+  const uploads = uploadSettings.safeParse(environment);
+  if (!uploads.success)
+    throw new ConfigurationError(
+      uploads.error.issues.map((issue) => String(issue.path[0])),
+    );
   const storage = parseStorage(environment);
   if (storage.fields.length) throw new ConfigurationError(storage.fields);
   const email = parseEmail(environment);
@@ -146,6 +153,7 @@ export function parseConfiguration(
       'SHUTDOWN_TIMEOUT_MS',
     ]);
   return {
+    uploads: uploads.data,
     email: email.config,
     storage: storage.config,
     csrfSecret: value.CSRF_SECRET,
