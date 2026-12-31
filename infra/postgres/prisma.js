@@ -451,7 +451,7 @@ export async function withTestDatabase(action, signal) {
         'Populated M1 upgrade did not preserve identity/session data.',
       );
     await client.query(
-      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE submissions, upload_intents, idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Clean replay, no-op deploy and populated M1 upgrade passed.');
     // Separately prove that #29 client/contact data survives the new audit migration.
@@ -543,7 +543,7 @@ export async function withTestDatabase(action, signal) {
         'Pre-audit upgrade changed data or backfilled events.',
       );
     await client.query(
-      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE submissions, upload_intents, idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
       'Populated pre-audit client/contact upgrade passed without backfill.',
@@ -615,7 +615,7 @@ export async function withTestDatabase(action, signal) {
         'Queue migration changed existing identity/audit data.',
       );
     await client.query(
-      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE submissions, upload_intents, idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Populated pre-queue identity/audit upgrade passed.');
     // Verify #33 preserves populated queue rows, including encrypted retained data.
@@ -688,7 +688,7 @@ export async function withTestDatabase(action, signal) {
         'Invitation migration changed existing identity or queue data.',
       );
     await client.query(
-      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE submissions, upload_intents, idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info('Populated pre-invitation queue upgrade passed.');
 
@@ -823,7 +823,8 @@ export async function withTestDatabase(action, signal) {
         VALUES('77777777-7777-4777-8777-777777777777','22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333','66666666-6666-4666-8666-666666666666','Synthetic Existing Request','December 2026','2027-01-15T18:29:59.999Z','Asia/Kolkata','Synthetic Existing Instructions',3);
       INSERT INTO request_items(organization_id,request_id,label,instructions,"order",status,revision)
         VALUES('22222222-2222-4222-8222-222222222222','77777777-7777-4777-8777-777777777777','Synthetic Snapshot Label','Synthetic Snapshot Instructions',0,'REJECTED',2),
-              ('22222222-2222-4222-8222-222222222222','77777777-7777-4777-8777-777777777777','Synthetic Second Snapshot',NULL,1,'MISSING',1);
+              ('22222222-2222-4222-8222-222222222222','77777777-7777-4777-8777-777777777777','Synthetic Second Snapshot',NULL,1,'MISSING',1),
+              ('22222222-2222-4222-8222-222222222222','77777777-7777-4777-8777-777777777777','Synthetic Approval Fixture',NULL,2,'APPROVED',2);
       INSERT INTO idempotency_records(organization_id,operation,key,fingerprint,result_request_id,expires_at)
         VALUES('22222222-2222-4222-8222-222222222222','request.create','synthetic-upgrade-receipt',repeat('f',64),'77777777-7777-4777-8777-777777777777',now()+interval '1 day');
     `);
@@ -839,7 +840,7 @@ export async function withTestDatabase(action, signal) {
       ]
         .map(
           (table) =>
-            `SELECT '${table}' AS name, jsonb_agg(${table === 'idempotency_records' ? "to_jsonb(t) - 'notification_status'" : 'to_jsonb(t)'} ORDER BY id) AS rows FROM ${table} t`,
+            `SELECT '${table}' AS name, jsonb_agg(${table === 'idempotency_records' ? "to_jsonb(t) - 'notification_status'" : table === 'request_items' ? "to_jsonb(t) - 'current_submission_id'" : 'to_jsonb(t)'} ORDER BY id) AS rows FROM ${table} t`,
         )
         .join(' UNION ALL ');
     const beforeNotifications = JSON.stringify(
@@ -863,6 +864,11 @@ export async function withTestDatabase(action, signal) {
       throw new ToolingError(
         'New-request migration changed existing requests, snapshots, receipts or M2 data.',
       );
+    const fileBackfill = await client.query(
+      'SELECT (SELECT count(*) FROM submissions) + (SELECT count(*) FROM upload_intents) + (SELECT count(*) FROM request_items WHERE current_submission_id IS NOT NULL) AS count',
+    );
+    if (Number(fileBackfill.rows[0].count) !== 0)
+      throw new ToolingError('Submission migration fabricated file history.');
     const historicalReceipt = await client.query(
       "SELECT notification_status FROM idempotency_records WHERE key='synthetic-upgrade-receipt'",
     );
@@ -881,7 +887,7 @@ export async function withTestDatabase(action, signal) {
         'New-request migration changed legacy job references.',
       );
     await client.query(
-      'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+      'TRUNCATE TABLE submissions, upload_intents, idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
     );
     console.info(
       'Populated pre-#54 request/snapshot/receipt upgrade passed; historical notification status is EMAIL_UNAVAILABLE.',
@@ -902,7 +908,7 @@ export async function withTestDatabase(action, signal) {
             // Cleanup is confined to the same identity-verified, exclusively locked test DB.
             if (migrated)
               await client.query(
-                'TRUNCATE TABLE idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
+                'TRUNCATE TABLE submissions, upload_intents, idempotency_records, request_items, requests, template_items, templates, notification_jobs, account_notification_jobs, password_reset_tokens, invitations, audit_events, sessions, memberships, clients, organizations, users',
               );
           } finally {
             await client.query('SELECT pg_advisory_unlock(687450005)');

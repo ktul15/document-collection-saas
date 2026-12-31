@@ -52,6 +52,9 @@ model User {
   sessions             Session[]
   resetTokens          PasswordResetToken[]
   accountNotifications AccountNotificationJob[]
+  uploadedSubmissions  Submission[]             @relation("SubmissionUploader")
+  reviewedSubmissions  Submission[]             @relation("SubmissionReviewer")
+  uploadIntents        UploadIntent[]
 
   @@map("users")
 }
@@ -321,7 +324,9 @@ model Request {
   items              RequestItem[]
   idempotencyRecords IdempotencyRecord[]
   notifications      NotificationJob[]
+  uploadIntents      UploadIntent[]
 
+  @@unique([organizationId, clientId, id], map: "requests_organization_client_id_key")
   @@unique([organizationId, id], map: "requests_organization_id_key")
   @@index([organizationId, state, dueAt, id], map: "requests_organization_state_due_id_idx")
   @@index([organizationId, clientId, createdAt, id], map: "requests_organization_client_created_id_idx")
@@ -330,18 +335,23 @@ model Request {
 }
 
 model RequestItem {
-  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organizationId String            @map("organization_id") @db.Uuid
-  requestId      String            @map("request_id") @db.Uuid
-  label          String            @db.VarChar(160)
-  instructions   String?           @db.VarChar(4000)
-  order          Int
-  status         RequestItemStatus @default(MISSING)
-  revision       Int               @default(1)
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  request        Request           @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "request_items_organization_request_fkey")
+  currentSubmissionId String?           @map("current_submission_id") @db.Uuid
+  currentSubmission   Submission?       @relation("CurrentSubmission", fields: [organizationId, requestId, id, currentSubmissionId], references: [organizationId, requestId, itemId, id], onDelete: Restrict, onUpdate: Restrict, map: "request_items_current_submission_fkey")
+  submissions         Submission[]      @relation("ItemSubmissions")
+  uploadIntents       UploadIntent[]
+  id                  String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String            @map("organization_id") @db.Uuid
+  requestId           String            @map("request_id") @db.Uuid
+  label               String            @db.VarChar(160)
+  instructions        String?           @db.VarChar(4000)
+  order               Int
+  status              RequestItemStatus @default(MISSING)
+  revision            Int               @default(1)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  request             Request           @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict, map: "request_items_organization_request_fkey")
 
+  @@unique([organizationId, requestId, id], map: "request_items_organization_request_id_key")
   @@unique([organizationId, id], map: "request_items_organization_id_key")
   @@unique([organizationId, requestId, order], map: "request_items_organization_request_order_key")
   @@index([organizationId, status, requestId], map: "request_items_organization_status_request_idx")
@@ -365,4 +375,81 @@ model IdempotencyRecord {
   @@index([expiresAt, id], map: "idempotency_records_expiry_id_idx")
   @@index([organizationId, resultRequestId], map: "idempotency_records_organization_result_idx")
   @@map("idempotency_records")
+}
+
+enum SubmissionStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+
+  @@map("submission_status")
+}
+
+enum UploadIntentState {
+  UPLOADING
+  COMMITTED
+  CLEANUP_PENDING
+  CLEANING
+  DELETED
+  FAILED
+
+  @@map("upload_intent_state")
+}
+
+model UploadIntent {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  clientId       String            @map("client_id") @db.Uuid
+  requestId      String            @map("request_id") @db.Uuid
+  itemId         String            @map("item_id") @db.Uuid
+  uploaderId     String            @map("uploader_id") @db.Uuid
+  storageKey     String            @unique(map: "upload_intents_storage_key_key") @map("storage_key") @db.VarChar(200)
+  state          UploadIntentState @default(UPLOADING)
+  claimToken     String?           @map("claim_token") @db.Uuid
+  leaseExpiresAt DateTime?         @map("lease_expires_at") @db.Timestamptz(3)
+  attempts       Int               @default(0)
+  nextAttemptAt  DateTime          @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  expiresAt      DateTime          @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  request        Request           @relation(fields: [organizationId, clientId, requestId], references: [organizationId, clientId, id], onDelete: Restrict, onUpdate: Restrict, map: "upload_intents_request_fkey")
+  item           RequestItem       @relation(fields: [organizationId, requestId, itemId], references: [organizationId, requestId, id], onDelete: Restrict, onUpdate: Restrict, map: "upload_intents_item_fkey")
+  uploader       User              @relation(fields: [uploaderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  submission     Submission?
+
+  @@unique([organizationId, requestId, itemId, id], map: "upload_intents_scope_id_key")
+  @@index([state, nextAttemptAt, id], map: "upload_intents_cleanup_idx")
+  @@index([state, leaseExpiresAt, id], map: "upload_intents_lease_idx")
+  @@index([state, expiresAt, id], map: "upload_intents_expiry_idx")
+  @@map("upload_intents")
+}
+
+model Submission {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  requestId        String           @map("request_id") @db.Uuid
+  itemId           String           @map("item_id") @db.Uuid
+  uploadIntentId   String           @unique(map: "submissions_upload_intent_key") @map("upload_intent_id") @db.Uuid
+  version          Int
+  originalFilename String           @map("original_filename") @db.VarChar(255)
+  mediaType        String           @map("media_type") @db.VarChar(40)
+  sizeBytes        BigInt           @map("size_bytes")
+  uploaderId       String           @map("uploader_id") @db.Uuid
+  submittedAt      DateTime         @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  status           SubmissionStatus @default(PENDING_REVIEW)
+  reviewerId       String?          @map("reviewer_id") @db.Uuid
+  reviewedAt       DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  rejectionReason  String?          @map("rejection_reason") @db.VarChar(4000)
+  item             RequestItem      @relation("ItemSubmissions", fields: [organizationId, requestId, itemId], references: [organizationId, requestId, id], onDelete: Restrict, onUpdate: Restrict, map: "submissions_item_fkey")
+  currentFor       RequestItem[]    @relation("CurrentSubmission")
+  uploadIntent     UploadIntent     @relation(fields: [organizationId, requestId, itemId, uploadIntentId], references: [organizationId, requestId, itemId, id], onDelete: Restrict, onUpdate: Restrict, map: "submissions_intent_fkey")
+  uploader         User             @relation("SubmissionUploader", fields: [uploaderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reviewer         User?            @relation("SubmissionReviewer", fields: [reviewerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, requestId, itemId, uploadIntentId], map: "submissions_scope_intent_key")
+  @@unique([organizationId, itemId, version], map: "submissions_item_version_key")
+  @@unique([organizationId, requestId, itemId, id], map: "submissions_scope_id_key")
+  @@index([organizationId, itemId, submittedAt, id], map: "submissions_history_idx")
+  @@index([organizationId, status, submittedAt, id], map: "submissions_review_idx")
+  @@map("submissions")
 }

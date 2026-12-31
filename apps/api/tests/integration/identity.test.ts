@@ -277,8 +277,10 @@ it('has lookup/expiry indexes and the expected feature tables', async () => {
     'request_items',
     'requests',
     'sessions',
+    'submissions',
     'template_items',
     'templates',
+    'upload_intents',
     'users',
   ]);
 });
