@@ -244,3 +244,11 @@ With the prerequisites above installed, run `npm run format:check`, `npm run lin
 Run `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run test:unit`, `npm run build`, `npm run prisma:validate`, `npm run prisma:generate`, then `npm run test:integration` and `npm run test:e2e` sequentially. Use the marked PostgreSQL test resources, pinned native Mailpit and Chromium described above. Combined acceptance covers template preview/snapshot independence, retry idempotency, request edits/cancellation/activity, dashboard isolation and mobile UI-to-native-SMTP fanout with fresh recipient eligibility. Existing invitation/reset and guarded demo tests remain regressions; captured mail is private and cleaned.
 
 See [issue #59 results and acceptance map](docs/planning/m3/validation-issue-59.md) and the [M3 handoff](docs/planning/m3/handoff.md). Review/user fix selection and actual PR CI/delivery remain gates. No migration, dependency, environment setting or service is added. Full own-client request access, private storage #17, uploads/review/approval-driven completion remain M4; recurrence/reminders remain M5.
+
+## Upload cleanup operations
+
+Issue #63 extends durable upload recovery with capped exponential retry backoff,
+namespace checks and `npm run storage:queue` for aggregate backlog/failure counts.
+Run the existing worker with the API database and storage configuration; cleanup
+progresses with SMTP disabled. No new migration, dependency or environment setting
+is required. See [upload maintenance](docs/development/upload-maintenance.md).

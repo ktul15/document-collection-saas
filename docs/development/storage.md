@@ -74,3 +74,11 @@ Reset refuses production, missing/exactly wrong confirmation, foreign/unmarked p
 After static checks and `storage:install`, run `npm run test:storage`. It provisions only fixed test/demo metadata, starts/stops its own test service, writes uniquely keyed marked synthetic bytes, removes only those test objects, and leaves other test objects intact. It refuses an existing test listener. These tests use real native MinIO, not a mock that claims persistence. They cover private round-trip, immutable collision, anonymous list/existing-object denial, foreign credentials, idempotent initialization, restart persistence, missing/idempotent deletion, invalid/stalled upload streams, stalled download deadlines and unavailable-service failure, plus real-service reset lock exclusion. Deterministic infrastructure tests use isolated temporary checkout fixtures for exact confirmation, ownership, managed/descendant/dangling symlinks, occupied-port preservation, shared-lock exclusion, safe diagnostics and forced shutdown of an unresponsive child. Fixture port probes use ephemeral listeners, so default unit checks can run while development storage is active; the CLI retains fixed ports and real occupancy checks. Run it separately from `npm run test:unit`; no native download or storage service is added to default unit tests or existing CI in this issue.
 
 See [issue #17 validation](../planning/m4/validation-issue-17.md) for actual results and limitations. Future M4 application isolation, signature checks and storage/DB failure compensation remain acceptance gates in #62–#64/#70.
+
+## Upload recovery — issue #63
+
+The existing worker reconciles only durable upload intents in bounded batches,
+including with SMTP disabled. Use `npm run storage:queue` to inspect safe counts.
+See [upload maintenance](upload-maintenance.md) for leases, backoff, failure
+recovery, ownership boundaries and retained empty-marker semantics. No migration,
+dependency, environment variable or additional service is introduced by #63.

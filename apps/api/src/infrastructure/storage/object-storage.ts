@@ -27,7 +27,7 @@ export class StorageError extends Error {
 export function newStorageKey() {
   return `objects/${randomUUID()}`;
 }
-function validateKey(key: string) {
+export function validateStorageKey(key: string) {
   if (
     !/^objects\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
       key,
@@ -97,7 +97,7 @@ export function createObjectStorage(config: StorageConfig) {
       mediaType: 'application/pdf' | 'image/jpeg' | 'image/png',
     ) {
       const { config, client } = enabled();
-      validateKey(key);
+      validateStorageKey(key);
       if (
         !Number.isSafeInteger(size) ||
         size < 1 ||
@@ -153,7 +153,7 @@ export function createObjectStorage(config: StorageConfig) {
     },
     async get(key: string) {
       const { config, client } = enabled();
-      validateKey(key);
+      validateStorageKey(key);
       return operation(async (abortSignal) => {
         const result = await client.send(
           new GetObjectCommand({ Bucket: config.bucket, Key: key }),
@@ -190,7 +190,7 @@ export function createObjectStorage(config: StorageConfig) {
     // Only durably claimed, unreferenced intents may call this operation.
     async retire(key: string) {
       const { config, client } = enabled();
-      validateKey(key);
+      validateStorageKey(key);
       await operation((abortSignal) =>
         client.send(
           new PutObjectCommand({
@@ -207,7 +207,7 @@ export function createObjectStorage(config: StorageConfig) {
     },
     async delete(key: string) {
       const { config, client } = enabled();
-      validateKey(key);
+      validateStorageKey(key);
       await operation((abortSignal) =>
         client.send(
           new DeleteObjectCommand({ Bucket: config.bucket, Key: key }),

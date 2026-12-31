@@ -1,4 +1,6 @@
 import pg from 'pg';
+import { createServer } from 'node:http';
+import { workerProcess } from '../support/worker-process.js';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -16,6 +18,7 @@ import {
 import { createUploadStore } from '../../src/modules/submissions/upload-store.js';
 import {
   cleanupUploads,
+  uploadCleanupSummary,
   createUploadCleanup,
 } from '../../src/modules/submissions/upload-cleanup.js';
 import { defaultUploadConfig } from '../../src/config/uploads.js';
@@ -250,6 +253,8 @@ it('retains rejected version and feedback when publishing a replacement', async 
     version: 1,
   });
   expect(await f.db.submission.count()).toBe(2);
+  expect(await cleanupUploads(f.db, f.storage)).toBe(0);
+  expect(f.storage.retire).not.toHaveBeenCalled();
   expect(f.objects.size).toBe(2);
   expect(
     await f.db.submission.findFirst({ where: { version: 2 } }),
@@ -979,4 +984,283 @@ it('abandons promptly when the request aborts while admission waits on a lock', 
     req.destroy();
     await result;
   }
+});
+
+it('bounds competing cleanup workers and preserves committed files', async () => {
+  const f = await fixture();
+  expect((await send(f)).status).toBe(201);
+  const store = createUploadStore(f.db, defaultUploadConfig);
+  const target = { ...f.target, itemId: f.req.items[1]!.id };
+  for (const who of [f.contact, f.second]) {
+    const reservation = await store.reserve(who.auth, target, 256);
+    f.objects.set(reservation.intent.storageKey, pdf);
+    await store.abandon(reservation);
+  }
+  expect(
+    await Promise.all([
+      cleanupUploads(f.db, f.storage, 1),
+      cleanupUploads(f.db, f.storage, 1),
+    ]),
+  ).toEqual([1, 1]);
+  expect(f.storage.retire).toHaveBeenCalledTimes(2);
+  expect(
+    new Set(vi.mocked(f.storage.retire).mock.calls.map(([key]) => key)).size,
+  ).toBe(2);
+  expect(f.objects.size).toBe(1);
+  expect(await f.db.uploadIntent.count({ where: { state: 'COMMITTED' } })).toBe(
+    1,
+  );
+  expect(await cleanupUploads(f.db, f.storage)).toBe(0);
+});
+
+it('reclaims an expired cleanup lease while ignoring the stale worker acknowledgement', async () => {
+  const f = await fixture();
+  const store = createUploadStore(f.db, defaultUploadConfig);
+  const reservation = await store.reserve(f.contact.auth, f.target, 256);
+  await store.abandon(reservation);
+  let enter: () => void = () => undefined;
+  let release: () => void = () => undefined;
+  const entered = new Promise<void>((resolve) => {
+    enter = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const retire = f.storage.retire;
+  const stale = cleanupUploads(
+    f.db,
+    {
+      retire: async (key) => {
+        enter();
+        await gate;
+        await retire(key);
+      },
+    },
+    1,
+  );
+  try {
+    await entered;
+    const first = await f.db.uploadIntent.findUniqueOrThrow({
+      where: { id: reservation.intent.id },
+    });
+    await f.db
+      .$executeRaw`UPDATE upload_intents SET lease_expires_at=clock_timestamp()-interval '1 millisecond' WHERE id=${first.id}::uuid`;
+    expect(await cleanupUploads(f.db, f.storage, 1)).toBe(1);
+    const recovered = await f.db.uploadIntent.findUniqueOrThrow({
+      where: { id: first.id },
+    });
+    expect(recovered).toMatchObject({
+      state: 'DELETED',
+      attempts: 2,
+      claimToken: null,
+    });
+    release();
+    await stale;
+    expect(
+      await f.db.uploadIntent.findUnique({ where: { id: first.id } }),
+    ).toEqual(recovered);
+  } finally {
+    release();
+    await stale;
+  }
+});
+
+it('recovers retirement after database acknowledgement outage without releasing reserved bytes early', async () => {
+  const f = await fixture();
+  const store = createUploadStore(f.db, defaultUploadConfig);
+  const reservation = await store.reserve(f.contact.auth, f.target, 256);
+  f.objects.set(reservation.intent.storageKey, pdf);
+  await store.abandon(reservation);
+  const retire = f.storage.retire;
+  let outage: { mockRestore(): void } | undefined;
+  try {
+    await expect(
+      cleanupUploads(
+        f.db,
+        {
+          retire: async (key) => {
+            await retire(key);
+            outage = vi
+              .spyOn(f.db, '$transaction')
+              .mockRejectedValueOnce(new Error('Synthetic database outage'));
+          },
+        },
+        1,
+      ),
+    ).rejects.toThrow('Synthetic database outage');
+  } finally {
+    outage?.mockRestore();
+  }
+  expect(f.objects.size).toBe(0);
+  expect(
+    await f.db.uploadIntent.findUnique({
+      where: { id: reservation.intent.id },
+    }),
+  ).toMatchObject({ state: 'CLEANING', reservedBytes: 256, attempts: 1 });
+  await f.db
+    .$executeRaw`UPDATE upload_intents SET lease_expires_at=clock_timestamp()-interval '1 millisecond' WHERE id=${reservation.intent.id}::uuid`;
+  expect(await cleanupUploads(f.db, f.storage, 1)).toBe(1);
+  expect(
+    await f.db.uploadIntent.findUnique({
+      where: { id: reservation.intent.id },
+    }),
+  ).toMatchObject({ state: 'DELETED', attempts: 2 });
+});
+
+it('backs off repeated retirement failures and reports only safe operational counts', async () => {
+  const f = await fixture();
+  const store = createUploadStore(f.db, defaultUploadConfig);
+  await store.abandon(await store.reserve(f.contact.auth, f.target, 256));
+  const unavailable = {
+    retire: () => Promise.reject(new Error('Synthetic storage outage')),
+  };
+  for (const attempt of [1, 2, 3]) {
+    const before = Date.now();
+    await cleanupUploads(f.db, unavailable, 1);
+    const intent = await f.db.uploadIntent.findFirstOrThrow();
+    expect(intent.attempts).toBe(attempt);
+    expect(intent.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(
+      before + 60000 * 2 ** (attempt - 1),
+    );
+    expect(await cleanupUploads(f.db, unavailable, 1)).toBe(0);
+    expect(await uploadCleanupSummary(f.db)).toEqual([
+      {
+        state: 'CLEANUP_PENDING',
+        count: '1',
+        reservedBytes: '256',
+        due: '0',
+        retried: '1',
+      },
+    ]);
+    await f.db.uploadIntent.updateMany({
+      data: { nextAttemptAt: new Date(0) },
+    });
+  }
+  await cleanupUploads(f.db, f.storage);
+  expect(await uploadCleanupSummary(f.db)).toEqual([]);
+});
+
+it('refuses retirement outside the application key namespace', async () => {
+  const f = await fixture();
+  const intent = await f.db.uploadIntent.create({
+    data: {
+      organizationId: f.org.id,
+      clientId: f.client.id,
+      requestId: f.req.id,
+      itemId: f.target.itemId,
+      uploaderId: f.contact.auth.userId,
+      storageKey: 'foreign/owned-elsewhere',
+      state: 'CLEANUP_PENDING',
+      expiresAt: new Date(Date.now() + 600000),
+      reservedBytes: 256,
+    },
+  });
+  await cleanupUploads(f.db, f.storage, 1);
+  expect(f.storage.retire).not.toHaveBeenCalled();
+  expect(
+    await f.db.uploadIntent.findUnique({ where: { id: intent.id } }),
+  ).toMatchObject({
+    state: 'CLEANUP_PENDING',
+    attempts: 1,
+    reservedBytes: 256,
+  });
+});
+
+it.each([false, true])(
+  'recovers a crashed upload in the real worker with SMTP disabled (compiled=%s)',
+  async (compiled) => {
+    const f = await fixture();
+    const intent = await f.db.uploadIntent.create({
+      data: {
+        organizationId: f.org.id,
+        clientId: f.client.id,
+        requestId: f.req.id,
+        itemId: f.target.itemId,
+        uploaderId: f.contact.auth.userId,
+        storageKey: `objects/${randomUUID()}`,
+        claimToken: randomUUID(),
+        createdAt: new Date(Date.now() - 1200000),
+        expiresAt: new Date(Date.now() - 1000),
+        leaseExpiresAt: new Date(Date.now() - 1000),
+        reservedBytes: 256,
+      },
+    });
+    const writes: { path: string; bytes: number }[] = [];
+    const server = createServer((req, res) => {
+      void (async () => {
+        let bytes = 0;
+        for await (const chunk of req) bytes += (chunk as Buffer).length;
+        writes.push({ path: req.url!, bytes });
+        res.end();
+      })().catch(() => res.destroy());
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Missing synthetic listener');
+    try {
+      const output = await workerProcess(
+        compiled,
+        {
+          NODE_ENV: 'test',
+          DATABASE_URL: opened.config.databaseUrl,
+          CSRF_SECRET: 'a'.repeat(64),
+          EMAIL_ENABLED: 'false',
+          STORAGE_ENABLED: 'true',
+          STORAGE_ENDPOINT: `http://127.0.0.1:${address.port}`,
+          STORAGE_BUCKET: storageConfig.bucket,
+          STORAGE_REGION: storageConfig.region,
+          STORAGE_ACCESS_KEY: storageConfig.accessKey,
+          STORAGE_SECRET_KEY: storageConfig.secretKey,
+          STORAGE_TIMEOUT_MS: '1000',
+          STORAGE_MAX_FILE_BYTES: '256',
+        },
+        async () =>
+          (
+            await f.db.uploadIntent.findUniqueOrThrow({
+              where: { id: intent.id },
+            })
+          ).state === 'DELETED',
+        'delivery.disabled',
+      );
+      expect(writes).toEqual([
+        {
+          path: `/${storageConfig.bucket}/${intent.storageKey}?x-id=PutObject`,
+          bytes: 0,
+        },
+      ]);
+      expect(output).not.toContain(intent.storageKey);
+      expect(output).toContain('shutdown.completed');
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  },
+);
+
+it('performs no storage effect when durable reservation fails', async () => {
+  const f = await fixture();
+  const post = await f.http();
+  const outage = vi
+    .spyOn(f.db, '$transaction')
+    .mockRejectedValueOnce(new Error('Synthetic database outage'));
+  try {
+    expect(
+      (
+        await post().attach('file', pdf, {
+          filename: 'DEMO.pdf',
+          contentType: 'application/pdf',
+        })
+      ).status,
+    ).toBe(503);
+  } finally {
+    outage.mockRestore();
+  }
+  expect(f.storage.put).not.toHaveBeenCalled();
+  expect(f.storage.retire).not.toHaveBeenCalled();
+  expect(await f.db.uploadIntent.count()).toBe(0);
 });

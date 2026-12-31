@@ -3,6 +3,40 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { Logger } from '../../runtime/logger.js';
 import type { UploadStorage } from './upload-service.js';
 import { finishCleanup } from './submission-store.js';
+import { validateStorageKey } from '../../infrastructure/storage/object-storage.js';
+
+/** Retry forever, retaining reserved bytes; cap delay at one hour. */
+export function cleanupRetryDelay(attempt: number) {
+  return Math.min(3600000, 60000 * 2 ** Math.min(6, Math.max(0, attempt - 1)));
+}
+
+/** Operator-only aggregate; never project object keys or client metadata. */
+export async function uploadCleanupSummary(db: PrismaClient) {
+  const rows = await db.$queryRaw<
+    {
+      state: string;
+      count: bigint;
+      reserved_bytes: bigint;
+      due: bigint;
+      retried: bigint;
+    }[]
+  >`SELECT state::text, count(*) AS count,
+      COALESCE(sum(reserved_bytes), 0)::bigint AS reserved_bytes,
+      count(*) FILTER (WHERE
+        (state='CLEANUP_PENDING' AND next_attempt_at<=clock_timestamp()) OR
+        (state='UPLOADING' AND expires_at<=clock_timestamp()) OR
+        (state='CLEANING' AND lease_expires_at<=clock_timestamp())) AS due,
+      count(*) FILTER (WHERE attempts>0) AS retried
+    FROM upload_intents WHERE state IN ('UPLOADING','CLEANUP_PENDING','CLEANING','FAILED')
+    GROUP BY state ORDER BY state`;
+  return rows.map((row) => ({
+    state: row.state,
+    count: row.count.toString(),
+    reservedBytes: row.reserved_bytes.toString(),
+    due: row.due.toString(),
+    retried: row.retried.toString(),
+  }));
+}
 
 /** One bounded claim per transaction; storage IO runs after commit. Expired upload
  * leases are ten minutes, longer than receive + storage deadlines combined.
@@ -26,12 +60,13 @@ export async function cleanupUploads(
           organization_id: string;
           storage_key: string;
           state: string;
+          attempts: number;
         }[]
       >`
-        SELECT id, organization_id, storage_key, state FROM upload_intents
-        WHERE (state='CLEANUP_PENDING' AND next_attempt_at<=clock_timestamp()) OR
+        SELECT id, organization_id, storage_key, state, attempts FROM upload_intents AS intent
+        WHERE NOT EXISTS (SELECT 1 FROM submissions WHERE upload_intent_id=intent.id) AND ((state='CLEANUP_PENDING' AND next_attempt_at<=clock_timestamp()) OR
           (state='UPLOADING' AND expires_at<=clock_timestamp()) OR
-          (state='CLEANING' AND lease_expires_at<=clock_timestamp())
+          (state='CLEANING' AND lease_expires_at<=clock_timestamp()))
         ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`;
       const row = rows[0];
       if (!row || stopping()) return;
@@ -73,29 +108,36 @@ export async function cleanupUploads(
         organizationId: row.organization_id,
         claimToken,
         key: row.storage_key,
+        retryDelayMs: cleanupRetryDelay(row.attempts + 1),
       };
     });
     if (!claimed) break;
     let deleted = false;
     try {
+      validateStorageKey(claimed.key);
       await storage.retire(claimed.key);
       deleted = true;
     } catch {
       logger?.('error', 'upload.cleanup_failed');
       // Retry durably, never discard the key or release its reserved bytes.
     }
-    await db.$transaction((tx) =>
-      finishCleanup(
+    await db.$transaction(async (tx) => {
+      const [clock] = await tx.$queryRaw<
+        { now: Date }[]
+      >`SELECT clock_timestamp() AS now`;
+      return finishCleanup(
         tx,
         claimed,
         deleted
           ? { state: 'DELETED' }
           : {
               state: 'CLEANUP_PENDING',
-              nextAttemptAt: new Date(Date.now() + 60000),
+              nextAttemptAt: new Date(
+                clock!.now.getTime() + claimed.retryDelayMs,
+              ),
             },
-      ),
-    );
+      );
+    });
   }
   return processed;
 }

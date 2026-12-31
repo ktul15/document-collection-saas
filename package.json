@@ -51,6 +51,7 @@
     "email:stop": "node infra/email/local-email.js stop",
     "email:cleanup": "node infra/email/local-email.js cleanup",
     "email:queue": "npm exec --workspace @document-collection/api -- tsx src/modules/notifications/status.ts",
+    "storage:queue": "npm exec --workspace @document-collection/api -- tsx src/modules/submissions/status.ts",
     "storage:install": "node infra/storage/local-storage.js install",
     "storage:setup": "node infra/storage/local-storage.js setup",
     "storage:start": "node infra/storage/local-storage.js start",

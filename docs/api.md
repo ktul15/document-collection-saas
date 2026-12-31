@@ -551,7 +551,8 @@ intents enforce shared user/tenant concurrency until commit, abandonment or expi
 The storage-enabled worker runs bounded cleanup every 60 seconds, even with email
 disabled. Ten-minute upload leases exceed the maximum receive + storage deadlines;
 expired crashed producers become cleanup-eligible, then are claimed with rotating
-three-minute cleanup leases. Failed retirements retry after 60 seconds indefinitely,
+three-minute cleanup leases. Failed retirements retry indefinitely with exponential delays of 60 seconds,
+120 seconds, 240 seconds and so on, capped at one hour,
 preserving the key and reserved bytes and emitting a safe cleanup-failure event. Claims/acknowledgements exclude referenced
 submissions; uncertain database commits are never cleaned unconditionally.
 
@@ -566,8 +567,10 @@ Use an unversioned bucket with atomic conditional writes (verified locally with
 native MinIO); do not configure a lifecycle rule or manual deletion that removes
 these markers while producers might remain in flight. Versioned-bucket erasure
 and provider-specific lifecycle provisioning are outside this local setup.
-Run the worker with the same database/storage settings as the API. Monitoring
-`upload.cleanup_failed` and pending intents is necessary; storage-disabled workers
+Run the worker with the same database/storage settings as the API. Run `npm run storage:queue` for safe aggregate backlog, due, retried and
+reserved-byte counts, including whether storage is enabled; see the
+[maintenance guide](development/upload-maintenance.md). Monitor
+`upload.cleanup_failed` and these counts; storage-disabled workers
 do not clean objects. Shutdown stops admitting cleanup claims and drains only the currently claimed
 operation before closing storage and DB.
 
