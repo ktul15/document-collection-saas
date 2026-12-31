@@ -1,4 +1,11 @@
 import { readDashboard } from './dashboard-query.js';
+import {
+  readClientHome,
+  readClientRequest,
+  readClientRequests,
+  type ClientRequestScope,
+  type ClientRequestsQuery,
+} from './client-request-query.js';
 import type { EmailConfig } from '../../config/email.js';
 import { enqueueNewRequest } from './request-notifications.js';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
@@ -79,6 +86,29 @@ export function createRequestService(
     });
     if (!request) throw new HttpError('NOT_FOUND');
   }
+  async function clientRead<T>(
+    auth: PresentedSession,
+    organizationId: string,
+    work: (
+      tx: Prisma.TransactionClient,
+      scope: ClientRequestScope,
+      now: Date,
+    ) => Promise<T>,
+  ) {
+    return db.$transaction(
+      async (tx) => {
+        await assertSession(tx, auth);
+        const scope = await resolveWorkspace(tx, auth.userId, organizationId);
+        if (scope.role !== 'CLIENT') throw new HttpError('FORBIDDEN');
+        return work(
+          tx,
+          { organizationId, clientId: scope.clientId },
+          new Date(),
+        );
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
   async function mutate(
     auth: PresentedSession,
     organizationId: string,
@@ -151,6 +181,25 @@ export function createRequestService(
     );
   }
   return {
+    clientList(
+      auth: PresentedSession,
+      organizationId: string,
+      query: ClientRequestsQuery,
+    ) {
+      return clientRead(auth, organizationId, (tx, scope, now) =>
+        readClientRequests(tx, scope, query, now),
+      );
+    },
+    clientDetails(auth: PresentedSession, organizationId: string, id: string) {
+      return clientRead(auth, organizationId, (tx, scope, now) =>
+        readClientRequest(tx, scope, id, now),
+      );
+    },
+    clientHome(auth: PresentedSession, organizationId: string) {
+      return clientRead(auth, organizationId, (tx, scope, now) =>
+        readClientHome(tx, scope, now),
+      );
+    },
     dashboard(
       auth: PresentedSession,
       organizationId: string,

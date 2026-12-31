@@ -981,3 +981,504 @@ it('M3 exit combines preview, retry, immutable history, mutations and two-tenant
     200,
   );
 });
+
+const portal = (org: string) => `/api/v1/organizations/${org}/portal`;
+it('portal isolates two contacts, same-name clients and populated tenants across lists, searches, counts and detail', async () => {
+  const f = await setup();
+  const id = (await f.create('portal-own', { title: 'Literal %_\\' })).request
+    .id;
+  const otherId = (
+    await f.create('portal-other', {
+      clientId: f.secondClient.id,
+      title: 'PRIVATE_OTHER',
+    })
+  ).request.id;
+  const foreignClient = await f.db.client.create({
+    data: { organizationId: f.foreign.id, businessName: f.client.businessName },
+  });
+  const foreignRequest = await f.db.request.create({
+    data: {
+      organizationId: f.foreign.id,
+      clientId: foreignClient.id,
+      title: 'PRIVATE_FOREIGN',
+      periodLabel: 'Synthetic',
+      dueAt: new Date(),
+      dueDateTimezone: 'UTC',
+      items: { create: { label: 'PRIVATE', order: 0 } },
+    },
+  });
+  const colleague = await f.actor('CLIENT', f.org.id, f.client.id);
+  const foreignContact = await f.actor(
+    'CLIENT',
+    f.foreign.id,
+    foreignClient.id,
+  );
+  const api = await http(f.contact.grant.token);
+  const second = await http(colleague.grant.token);
+  const base = portal(f.org.id);
+  const list = await api.get(`${base}/requests`);
+  expect(list.status).toBe(200);
+  expect(list.headers['cache-control']).toBe('no-store');
+  expect(list.body).toMatchObject({
+    total: 1,
+    items: [
+      {
+        id,
+        progress: {
+          total: 2,
+          approved: 0,
+          outstanding: 2,
+          pendingReview: 0,
+          correctionNeeded: 0,
+        },
+      },
+    ],
+  });
+  expect((await second.get(`${base}/requests`)).body).toEqual(list.body);
+  expect((await second.get(`${base}/requests/${id}`)).body).toEqual(
+    (await api.get(`${base}/requests/${id}`)).body,
+  );
+  expect(
+    (await api.get(`${base}/requests?search=${encodeURIComponent('%_\\')}`))
+      .body,
+  ).toMatchObject({ total: 1 });
+  for (const search of [
+    'PRIVATE_OTHER',
+    'PRIVATE_FOREIGN',
+    f.client.businessName,
+  ])
+    expect(
+      (await api.get(`${base}/requests?search=${encodeURIComponent(search)}`))
+        .body,
+    ).toMatchObject({ total: 0, items: [] });
+  expect((await api.get(`${base}/home`)).body).toMatchObject({
+    counts: { open: 1, outstanding: 2 },
+  });
+  for (const guessed of [otherId, foreignRequest.id, randomUUID()])
+    expect((await api.get(`${base}/requests/${guessed}`)).status).toBe(404);
+  expect(
+    (await (await http(f.another.grant.token)).get(`${base}/requests/${id}`))
+      .status,
+  ).toBe(404);
+  expect(
+    (await (await http(f.another.grant.token)).get(`${base}/requests`)).body,
+  ).toMatchObject({ total: 1, items: [{ id: otherId }] });
+  expect(
+    (
+      await (
+        await http(foreignContact.grant.token)
+      ).get(`${portal(f.foreign.id)}/requests`)
+    ).body,
+  ).toMatchObject({ total: 1, items: [{ id: foreignRequest.id }] });
+  for (const route of ['requests', 'home', `requests/${id}`]) {
+    expect((await api.get(`${portal(f.foreign.id)}/${route}`)).status).toBe(
+      404,
+    );
+    expect(
+      (await (await http(foreignContact.grant.token)).get(`${base}/${route}`))
+        .status,
+    ).toBe(404);
+  }
+  const detail = await api.get(`${base}/requests/${id}`);
+  expect(detail.body).toMatchObject({
+    request: {
+      items: [
+        {
+          label: 'Bank',
+          order: 0,
+          instructions: 'Synthetic first',
+          feedback: null,
+        },
+        { label: 'Receipts', order: 1 },
+      ],
+    },
+  });
+  const projection = (
+    detail.body as { request: { items: Record<string, unknown>[] } }
+  ).request;
+  expect(Object.keys(projection).sort()).toEqual(
+    [
+      'id',
+      'title',
+      'periodLabel',
+      'state',
+      'dueAt',
+      'dueDateTimezone',
+      'overdue',
+      'progress',
+      'instructions',
+      'completedAt',
+      'cancelledAt',
+      'items',
+    ].sort(),
+  );
+  expect(Object.keys(projection.items[0]!).sort()).toEqual(
+    ['id', 'label', 'instructions', 'order', 'status', 'feedback'].sort(),
+  );
+  expect(JSON.stringify(detail.body)).not.toMatch(
+    /PRIVATE|storageKey|password|actorId|contactEmail|cancellationReason/,
+  );
+});
+
+it('portal reflects saved statuses, current feedback, terminal history and deterministic bounded pages', async () => {
+  const f = await setup();
+  const openId = (await f.create('portal-open', { dueDate: '2020-01-01' }))
+    .request.id;
+  const doneId = (await f.create('portal-done', { dueDate: '2020-01-01' }))
+    .request.id;
+  const cancelledId = (
+    await f.create('portal-cancelled', { dueDate: '2020-01-01' })
+  ).request.id;
+  const items = await f.db.requestItem.findMany({
+    where: { requestId: openId },
+    orderBy: { order: 'asc' },
+  });
+  const item = items[0]!;
+  const intent = await f.db.uploadIntent.create({
+    data: {
+      organizationId: f.org.id,
+      clientId: f.client.id,
+      requestId: openId,
+      itemId: item.id,
+      uploaderId: f.contact.user.id,
+      storageKey: `PRIVATE/${randomUUID()}`,
+      claimToken: randomUUID(),
+      leaseExpiresAt: new Date(Date.now() + 60000),
+      expiresAt: new Date(Date.now() + 120000),
+    },
+  });
+  const submission = await f.db.submission.create({
+    data: {
+      organizationId: f.org.id,
+      requestId: openId,
+      itemId: item.id,
+      uploadIntentId: intent.id,
+      uploaderId: f.contact.user.id,
+      version: 1,
+      originalFilename: 'DEMO.pdf',
+      mediaType: 'application/pdf',
+      sizeBytes: 25n,
+    },
+  });
+  await f.db.uploadIntent.update({
+    where: { id: intent.id },
+    data: { state: 'COMMITTED', claimToken: null, leaseExpiresAt: null },
+  });
+  const rejected = await f.db.submission.update({
+    where: { id: submission.id },
+    data: {
+      status: 'REJECTED',
+      reviewerId: f.staff.user.id,
+      reviewedAt: new Date(),
+      rejectionReason: 'Synthetic correction needed',
+    },
+  });
+  await f.db.requestItem.update({
+    where: { id: item.id },
+    data: { status: 'REJECTED', currentSubmissionId: submission.id },
+  });
+  await f.db.requestItem.update({
+    where: { id: items[1]!.id },
+    data: { status: 'PENDING_REVIEW' },
+  });
+  await f.db.requestItem.updateMany({
+    where: { requestId: doneId },
+    data: { status: 'APPROVED' },
+  });
+  await f.db.request.update({
+    where: { id: doneId },
+    data: { state: 'COMPLETED', completedAt: new Date() },
+  });
+  await requests().cancel(f.owner.auth, f.org.id, cancelledId, {
+    expectedRevision: 1,
+    reason: 'PRIVATE_REASON',
+  });
+  const api = await http(f.contact.grant.token);
+  const base = portal(f.org.id);
+  const detail = await api.get(`${base}/requests/${openId}`);
+  expect(detail.body).toMatchObject({
+    request: {
+      overdue: true,
+      progress: {
+        total: 2,
+        approved: 0,
+        outstanding: 1,
+        pendingReview: 1,
+        correctionNeeded: 1,
+      },
+      items: [
+        { status: 'REJECTED', feedback: 'Synthetic correction needed' },
+        { status: 'PENDING_REVIEW', feedback: null },
+      ],
+    },
+  });
+  expect(JSON.stringify(detail.body)).not.toContain('PRIVATE');
+  const colleague = await f.actor('CLIENT', f.org.id, f.client.id);
+  expect(
+    (
+      await (
+        await http(colleague.grant.token)
+      ).get(`${base}/requests/${openId}`)
+    ).body,
+  ).toEqual(detail.body);
+  expect((await api.get(`${base}/home`)).body).toMatchObject({
+    counts: {
+      open: 1,
+      completed: 1,
+      cancelled: 1,
+      overdue: 1,
+      outstanding: 1,
+      pendingReview: 1,
+      correctionNeeded: 1,
+    },
+    earliestDueAt: '2020-01-01T23:59:59.999Z',
+    latestDueAt: '2020-01-01T23:59:59.999Z',
+  });
+  const sorted = [openId, doneId, cancelledId].sort();
+  for (let offset = 0; offset < 3; offset++)
+    expect(
+      (await api.get(`${base}/requests?limit=1&offset=${offset}`)).body,
+    ).toMatchObject({
+      total: 3,
+      limit: 1,
+      offset,
+      items: [{ id: sorted[offset] }],
+    });
+  expect((await api.get(`${base}/requests?offset=100`)).body).toMatchObject({
+    total: 3,
+    items: [],
+  });
+  for (const [status, id] of [
+    ['OPEN', openId],
+    ['COMPLETED', doneId],
+    ['CANCELLED', cancelledId],
+  ]) {
+    expect(
+      (await api.get(`${base}/requests?status=${status}`)).body,
+    ).toMatchObject({ total: 1, items: [{ id, overdue: status === 'OPEN' }] });
+    expect((await api.get(`${base}/requests/${id}`)).body).toMatchObject({
+      request: { id, state: status, overdue: status === 'OPEN' },
+    });
+  }
+  // Synthetic replacement persistence: no upload/review producer is claimed.
+  await f.db.$transaction(async (tx) => {
+    const replacementIntent = await tx.uploadIntent.create({
+      data: {
+        organizationId: f.org.id,
+        clientId: f.client.id,
+        requestId: openId,
+        itemId: item.id,
+        uploaderId: colleague.user.id,
+        storageKey: `PRIVATE/${randomUUID()}`,
+        claimToken: randomUUID(),
+        leaseExpiresAt: new Date(Date.now() + 60000),
+        expiresAt: new Date(Date.now() + 120000),
+      },
+    });
+    const replacement = await tx.submission.create({
+      data: {
+        organizationId: f.org.id,
+        requestId: openId,
+        itemId: item.id,
+        uploadIntentId: replacementIntent.id,
+        uploaderId: colleague.user.id,
+        version: 2,
+        originalFilename: 'DEMO-replacement.pdf',
+        mediaType: 'application/pdf',
+        sizeBytes: 30n,
+      },
+    });
+    await tx.uploadIntent.update({
+      where: { id: replacementIntent.id },
+      data: { state: 'COMMITTED', claimToken: null, leaseExpiresAt: null },
+    });
+    await tx.requestItem.update({
+      where: { id: item.id },
+      data: {
+        status: 'PENDING_REVIEW',
+        currentSubmissionId: replacement.id,
+        revision: { increment: 1 },
+      },
+    });
+    await tx.request.update({
+      where: { id: openId },
+      data: { revision: { increment: 1 } },
+    });
+  });
+  const progress = {
+    total: 2,
+    approved: 0,
+    outstanding: 0,
+    pendingReview: 2,
+    correctionNeeded: 0,
+  };
+  for (const contact of [api, await http(colleague.grant.token)]) {
+    const refreshed = await contact.get(`${base}/requests/${openId}`);
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body).toMatchObject({
+      request: {
+        progress,
+        items: [
+          { id: item.id, status: 'PENDING_REVIEW', feedback: null },
+          { id: items[1]!.id, status: 'PENDING_REVIEW', feedback: null },
+        ],
+      },
+    });
+    expect(JSON.stringify(refreshed.body)).not.toContain(
+      'Synthetic correction needed',
+    );
+    const list = await contact.get(`${base}/requests?status=OPEN`);
+    expect(list.status).toBe(200);
+    expect(list.body).toMatchObject({
+      total: 1,
+      items: [{ id: openId, progress }],
+    });
+    const home = await contact.get(`${base}/home`);
+    expect(home.status).toBe(200);
+    expect(home.body).toMatchObject({
+      counts: {
+        open: 1,
+        completed: 1,
+        cancelled: 1,
+        overdue: 1,
+        outstanding: 0,
+        pendingReview: 2,
+        correctionNeeded: 0,
+      },
+    });
+  }
+  expect(
+    await f.db.submission.findUniqueOrThrow({ where: { id: rejected.id } }),
+  ).toEqual(rejected);
+  expect(
+    await f.db.submission.count({
+      where: { organizationId: f.org.id, requestId: openId, itemId: item.id },
+    }),
+  ).toBe(2);
+});
+
+it('portal has explicit empty/invalid contracts and preserves staff-only route policies', async () => {
+  const f = await setup();
+  const api = await http(f.contact.grant.token);
+  const base = portal(f.org.id);
+  expect((await api.get(`${base}/requests`)).body).toEqual({
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+  });
+  expect((await api.get(`${base}/home`)).body).toMatchObject({
+    counts: {
+      open: 0,
+      completed: 0,
+      cancelled: 0,
+      overdue: 0,
+      outstanding: 0,
+      pendingReview: 0,
+      correctionNeeded: 0,
+    },
+    earliestDueAt: null,
+    latestDueAt: null,
+  });
+  const id = (await f.create()).request.id;
+  for (const query of [
+    'clientId=' + f.secondClient.id,
+    'status=bad',
+    'limit=101',
+    'offset=-1',
+    'search=a&search=b',
+    'limit=1&limit=2',
+    'search=%00',
+    'search=' + 'x'.repeat(161),
+  ])
+    expect((await api.get(`${base}/requests?${query}`)).status).toBe(422);
+  for (const url of [
+    `${base}/home?limit=1`,
+    `${base}/requests/${id}?search=x`,
+    `${base}/requests/bad`,
+  ])
+    expect((await api.get(url)).status).toBe(422);
+  for (const route of ['home', 'requests', `requests/${id}`]) {
+    expect((await request(app()).get(`${base}/${route}`)).status).toBe(401);
+    for (const actor of [f.owner, f.staff])
+      expect(
+        (await (await http(actor.grant.token)).get(`${base}/${route}`)).status,
+      ).toBe(403);
+  }
+  for (const url of [
+    path(f.org.id),
+    `${path(f.org.id)}/${id}`,
+    `${path(f.org.id)}/${id}/activity`,
+    `/api/v1/organizations/${f.org.id}/dashboard`,
+    `/api/v1/organizations/${f.org.id}/clients/${f.client.id}/contacts`,
+    `/api/v1/organizations/${f.org.id}/audit-events`,
+  ])
+    expect((await api.get(url)).status).toBe(403);
+  for (const suffix of [
+    '/activity',
+    `/items/${randomUUID()}`,
+    `/items/${randomUUID()}/submissions`,
+  ])
+    expect((await api.get(`${base}/requests/${id}${suffix}`)).status).toBe(404);
+});
+
+it('portal rechecks revoked membership, archived client, disabled user and expired/revoked sessions despite alternate workspace access', async () => {
+  const f = await setup();
+  const id = (await f.create()).request.id;
+  await f.db.membership.create({
+    data: {
+      userId: f.contact.user.id,
+      organizationId: f.foreign.id,
+      role: 'STAFF',
+    },
+  });
+  const api = await http(f.contact.grant.token);
+  const urls = ['home', 'requests', `requests/${id}`].map(
+    (r) => `${portal(f.org.id)}/${r}`,
+  );
+  async function statuses(expected: number) {
+    for (const url of urls) expect((await api.get(url)).status).toBe(expected);
+  }
+  await statuses(200);
+  await f.db.membership.update({
+    where: { id: f.contact.member.id },
+    data: { status: 'REVOKED' },
+  });
+  await statuses(404);
+  await f.db.membership.update({
+    where: { id: f.contact.member.id },
+    data: { status: 'ACTIVE' },
+  });
+  await f.db.client.update({
+    where: { id: f.client.id },
+    data: { archivedAt: new Date() },
+  });
+  await statuses(404);
+  await f.db.client.update({
+    where: { id: f.client.id },
+    data: { archivedAt: null },
+  });
+  await statuses(200);
+  await f.db.user.update({
+    where: { id: f.contact.user.id },
+    data: { status: 'DISABLED' },
+  });
+  await statuses(401);
+  await f.db.user.update({
+    where: { id: f.contact.user.id },
+    data: { status: 'ACTIVE' },
+  });
+  await f.db.session.update({
+    where: { id: f.contact.auth.id },
+    data: {
+      createdAt: new Date(Date.now() - 3600000),
+      expiresAt: new Date(Date.now() - 1),
+    },
+  });
+  await statuses(401);
+  await f.db.session.update({
+    where: { id: f.contact.auth.id },
+    data: { expiresAt: new Date(Date.now() + 60000), revokedAt: new Date() },
+  });
+  await statuses(401);
+});

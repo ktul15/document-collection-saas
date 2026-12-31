@@ -94,6 +94,10 @@ Issue #52 adds revision-checked owner/staff OPEN-request due-date/instruction ed
 
 Issue #53 adds scoped owner/staff request lists, snapshot detail, bounded safe request activity and `/clients/:clientId/request-summary` counts/due dates. Lists support literal search, status/client/inclusive due-time filters and bounded pagination. Progress uses persisted item states; recurring overview remains unavailable until M5 and client portal reads arrive in M4. See the [query contract](docs/api.md#staff-request-queries-and-client-summary--issue-53). No migration, dependency, service or environment change is required.
 
+## Own-client portal query API
+
+Issue #61 adds authenticated CLIENT-only `/api/v1/organizations/:orgId/portal/requests`, `/portal/requests/:requestId` and `/portal/home` GETs. Membership-derived client scope protects lists, literal search, bounded pages, detail and counts. Responses show ordered snapshot instructions, persisted progress, separate outstanding/pending-review counts, correction feedback and terminal history. Archived clients and revoked access are checked on every call. Staff routes retain their existing policies. No new migration, dependency, environment setting or service is required. Portal UI and upload/history/download routes remain separate work; see the [portal API contract](docs/api.md#own-client-request-portal-queries--issue-61).
+
 ## New-request notifications
 
 Issue #54 atomically queues generic request-available mail for active client members using the existing durable worker. Request creation returns `notification.status` (`QUEUED`, `NO_RECIPIENT`, or `EMAIL_UNAVAILABLE`); retries preserve the original receipt and do not duplicate jobs. Mail links to the authenticated `/workspace` landing; the full client request portal remains M4. Deploy `202612290001_new_request_notifications` explicitly before starting the updated API/worker. No new dependency, environment variable or service is required. See the [API contract](docs/api.md#new-request-notifications--issue-54) and [email guide](docs/development/email.md).

@@ -446,3 +446,27 @@ The overview UI requests ten clients per page and formats dates in the workspace
 No new HTTP routes are exposed. Deploy `202612310001_submission_versions` explicitly before using the new internal Prisma models; startup does not migrate. No new dependency, environment setting or running storage service is needed for persistence tests. Existing request DTOs remain unchanged and do not expose private keys.
 
 Internal `modules/submissions/submission-contract.ts` defines scoped current-item/pending-review CAS and bounded cleanup selection. `submission-store.ts` supplies transaction-scoped cleanup acknowledgement/retry with claim-token and database-wall-time fencing after the intent row lock. They grant no authority. Future upload/review services must recheck fresh sessions/membership, client scope/archive status, OPEN state, expected current identity and revisions under ADR 0008 locks. Publish/review, derived completion and sanitized audit must share the caller's transaction; external storage/SMTP operations stay outside retryable transactions. Historical versions retain their original file identity and final reviewer feedback. Upload/download endpoints and cleanup execution remain deferred; see [persistence contracts](data-model.md#immutable-file-history-and-cleanup-persistence--issue-60).
+
+## Own-client request portal queries — issue #61
+
+These GET routes use `/api/v1/organizations/:orgId/portal`, require an authenticated active CLIENT membership and return `Cache-Control: no-store`. The server derives clientId from that membership; the browser cannot select ownership. Fresh session/account/membership and active-client checks run inside each repeatable-read transaction. OWNER/STAFF receive 403 and continue using their existing routes; inaccessible workspaces, revoked memberships and archived clients receive 404; expired/revoked sessions and disabled users receive 401. Missing, foreign-tenant and other-client request UUIDs receive the same safe 404. Invalid UUIDs receive 422.
+
+| GET route | Response |
+| --- | --- |
+| `/requests` | `{items,total,limit,offset}` containing only own-client request summaries. |
+| `/requests/:requestId` | `{request}` containing the saved snapshot and client-visible feedback. |
+| `/home` | `{asOf,counts,earliestDueAt,latestDueAt}` across the client's saved requests. |
+
+List accepts only `search` (trimmed, NUL-free, max 160 characters; literal case-insensitive substring across title and period label), `status` (`OPEN`, `COMPLETED`, `CANCELLED`, default `all`), `limit` (default 20, 1–100) and `offset` (default 0, 0–1000000). Blank search is unfiltered. Repeated, unknown or invalid fields, including clientId/organizationId, receive 422. Detail/home accept no query fields. Lists sort by dueAt then UUID ascending; totals and projections share a snapshot. Offset pages can shift after concurrent writes. Empty/no-match/beyond-last pages return `items: []` with the actual filtered total. Loading is a future UI state; no placeholder data is returned.
+
+Each summary contains `id,title,periodLabel,state,dueAt,dueDateTimezone,overdue,progress`. `progress` has `total,approved,outstanding,pendingReview,correctionNeeded`: outstanding is MISSING + REJECTED, pendingReview is PENDING_REVIEW, and correctionNeeded is REJECTED (a subset of outstanding). These item counts describe saved states even in terminal history. Overdue is true only for OPEN with dueAt strictly before the captured current time. All timestamps serialize as UTC ISO strings.
+
+Detail adds client-facing `instructions`, nullable `completedAt`/`cancelledAt`, and `items: [{id,label,instructions,order,status,feedback}]` ordered by snapshot order then UUID. Feedback is the current submission's rejectionReason only when both item and current submission are REJECTED; otherwise null. Historical rejection feedback is not substituted for a replacement's current state. Submission identity/metadata/history/download routes are deferred. No cancellation reason, client/contact directory, internal notes, actor identity, audit/activity, upload intent, storage reference or credential is projected. Existing owner/staff routes and policies remain unchanged.
+
+Home example (all counts are server-derived):
+
+```json
+{"asOf":"2026-12-31T12:00:00.000Z","counts":{"open":1,"completed":2,"cancelled":1,"overdue":1,"outstanding":2,"pendingReview":1,"correctionNeeded":1},"earliestDueAt":"2026-12-01T23:59:59.999Z","latestDueAt":"2026-12-01T23:59:59.999Z"}
+```
+
+Home request counts include completed/cancelled history; overdue and all item counts cover OPEN requests only. Due-date bounds cover all OPEN requests including overdue dates, or both null when none exist. Empty clients return zero counts and null bounds. Two contacts mapped to the same client observe the latest committed state on subsequent reads; reads do not mutate data or hold producer locks. Upload/review producers must use ADR 0008 when implemented. No new migration, dependency, environment setting or service is required; existing migrations including #60 must already be applied. Portal UI, uploads and submission history/download endpoints remain separate issues.

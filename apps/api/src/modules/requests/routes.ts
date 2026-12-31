@@ -1,4 +1,5 @@
 import { requestPageSchema, requestsQuerySchema } from './request-query.js';
+import { clientRequestsQuerySchema } from './client-request-query.js';
 import {
   Router,
   type Request,
@@ -43,6 +44,35 @@ export function requestRoutes(
   const base = '/:orgId/requests';
   const target = `${base}/:requestId`;
   const noQuery = z.object({}).strict();
+  router.get('/:orgId/portal/requests', ...authenticated, async (req, res) => {
+    res.json(
+      await service.clientList(
+        auth(req),
+        parse(uuidSchema, req.params.orgId),
+        parse(clientRequestsQuerySchema, req.query),
+      ),
+    );
+  });
+  router.get(
+    '/:orgId/portal/requests/:requestId',
+    ...authenticated,
+    async (req, res) => {
+      parse(noQuery, req.query);
+      res.json(
+        await service.clientDetails(
+          auth(req),
+          parse(uuidSchema, req.params.orgId),
+          parse(uuidSchema, req.params.requestId),
+        ),
+      );
+    },
+  );
+  router.get('/:orgId/portal/home', ...authenticated, async (req, res) => {
+    parse(noQuery, req.query);
+    res.json(
+      await service.clientHome(auth(req), parse(uuidSchema, req.params.orgId)),
+    );
+  });
   router.get('/:orgId/dashboard', ...authenticated, async (req, res) => {
     res.json(
       await service.dashboard(
